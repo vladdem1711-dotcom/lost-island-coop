@@ -34,6 +34,7 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  const field=item.type==='berry'?'berries':item.type;
  await wait(a,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p[field]===1));
  const second=state.resources.find(r=>r.type==='wood'&&r.id!==item.id&&Math.hypot(r.x,r.z)<30);await sleep(50);send(a,{type:'move',x:second.x,z:second.z,rot:1});await wait(b,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.x===second.x&&p.z===second.z));send(a,{type:'gather',id:second.id});await wait(a,m=>m.type==='gathered'&&m.resourceId===second.id);send(a,{type:'craft',item:'plank'});await wait(a,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.plank===3&&p.wood===0));
+ send(a,{type:'craft',item:'rope'});await wait(a,m=>m.type==='notice'&&m.message==='Недостаточно ресурсов');
  await stop();await start();
  const again=await connect(a.key);const restored=await wait(again,m=>m.type==='welcome');
  assert.equal(restored.x,second.x);assert.equal(restored.z,second.z);
