@@ -6,6 +6,7 @@ const WebSocket = require("ws");
 const port = process.env.PORT || 3000;
 const WORLD_RADIUS=780;
 const WORLD_SCALE=5;
+const PORTAL_TYPES={travelGate:{name:'Портал путешественника',realm:'island',min:0},deepGate:{name:'Портал глубин',realm:'cave',min:48},starGate:{name:'Звёздный портал',realm:'guardian',min:58}};
 const REALMS={island:{name:'Остров',radius:780},cave:{name:'Подземный мир',radius:220},guardian:{name:'Измерение хранителя',radius:180}};
 const realmOf=o=>o?.realm||'island';
 const sameRealm=(a,b)=>realmOf(a)===realmOf(b);
@@ -35,6 +36,9 @@ RECIPES.well={cost:{stone:12,plank:4},station:'workbench'};
 RECIPES.bread={cost:{wheat:3},station:'campfire'};
 RECIPES.stew={cost:{potato:1,carrot:1},station:'campfire'};
 RECIPES.crystal={cost:{magicFlower:2},station:'workbench'};
+RECIPES.travelGate={cost:{crystal:6,stone:12,ironPlate:3},station:'workbench'};
+RECIPES.deepGate={cost:{crystal:8,deepCrystal:5,ironPlate:4},station:'workbench'};
+RECIPES.starGate={cost:{crystal:10,starDust:6,ironPlate:5},station:'workbench'};
 const FOOD={berries:{hunger:28,health:12},carrot:{hunger:16,health:4},potato:{hunger:18,health:3},pumpkin:{hunger:35,health:5},bread:{hunger:40,health:6},stew:{hunger:50,health:10}};
 const ENCHANTS={"fortune":{"name":"Удача","description":"Шанс на дополнительный ресурс: 15/30/45%","cost":[100,250,500]},"guard":{"name":"Защита","description":"Снижение игрового урона: 10/20/30%","cost":[100,250,500]},"speed":{"name":"Скорость","description":"Скорость движения: +5/10/15%","cost":[100,250,500]},"regen":{"name":"Регенерация","description":"Восстановление здоровья вне опасности: 0.3/0.6/0.9 в секунду","cost":[100,250,500]},"endurance":{"name":"Выносливость","description":"Расход энергии при беге: −10/20/30%","cost":[100,250,500]},"night":{"name":"Ночное зрение","description":"Улучшение освещения ночью","cost":[100,250,500]},"fertility":{"name":"Плодородие","description":"Шанс дополнительного урожая: 15/30/45%","cost":[100,250,500]},"nature":{"name":"Магия природы","description":"Время роста −10/20/30%","cost":[100,250,500]}};
 const ALTARS=[{x:20,z:40},{x:-325,z:-390},{x:380,z:310},{x:-420,z:340},{x:480,z:-320}];
@@ -53,7 +57,7 @@ ACH.bed=['Свой уголок','Сохранить прогресс у кро�
 ACH.enchanter=['Магия острова','Получить первое зачарование'];
 ACH.masterRune=['Мастер рун','Улучшить зачарование до третьей ступени'];
 function unlock(ws,p,id){if(p.achievements.includes(id))return;p.achievements.push(id);send(ws,{type:'achievement',id,title:ACH[id][0],description:ACH[id][1]});}
-const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest','torch','bed','garden','well']);
+const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest','torch','bed','garden','well',...Object.keys(PORTAL_TYPES)]);
 const buildings=new Map();
 const nearStation=(p,type)=>[...buildings.values()].some(b=>sameRealm(p,b)&&b.type===type&&Math.hypot(p.x-b.x,p.z-b.z)<5);
 const mobs = [];
@@ -86,6 +90,7 @@ try{const old=JSON.parse(fs.readFileSync(combinedFile,'utf8')).story;if(old?.ver
  story.puzzleStep=old.version===3&&Number.isInteger(old.puzzleStep)?Math.max(0,Math.min(MISSIONS[story.mission]?.puzzle?.length||0,old.puzzleStep)):0;
  story.evidence=Array.isArray(old.evidence)?old.evidence.filter(i=>Number.isInteger(i)&&i>=0&&i<3):[];story.shards=Array.isArray(old.shards)?old.shards.filter(n=>Number.isInteger(n)&&n>=1&&n<=5):[];story.seals=SEALS.filter(s=>old.seals?.includes(s.id)).map(s=>s.id);story.phase=old.phase==='complete'&&Array.isArray(old.shards)?'complete':story.mission===MISSIONS.length?'ready':'locked';
 }}catch{}
+ACH.portalBuilder=['Мастер переходов','Построить собственный портал'];ACH.portalNetwork=['Сеть путей','Воспользоваться построенным порталом'];
 ACH.deepTraveler=['Под островом','Войти в подземный мир'];ACH.starTraveler=['За гранью','Войти в измерение хранителя'];ACH.keyMaster=['Ключ глубин','Собрать пять осколков ключа'];
 ACH.guardian=['Хранитель острова','Завершить испытание древнего хранителя'];
 ACH.expedition=['Следопыт экспедиции','Завершить пятнадцать глав истории'];
@@ -111,7 +116,7 @@ ACH.explorerLoot=['Остров полон тайн','Обыскать 10 нео
 const sideState=()=>SIDE_SITES.map(s=>({...s,opened:openedCaches.has(s.id)}));
 const identities=new Map();
 function persist(){
-  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={realm:realmOf(p),x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,xp:p.xp,totalXP:p.totalXP,enchants:p.enchants,visited:p.visited,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
+  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={realm:realmOf(p),x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,xp:p.xp,totalXP:p.totalXP,enchants:p.enchants,visited:p.visited,visitedRealms:p.visitedRealms,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
   try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({worldScale:WORLD_SCALE,players:saves,buildings:[...buildings.values()],openedCaches:[...openedCaches],story:{version:3,seals:story.seals,phase:story.phase,mission:story.mission,delivered:story.delivered,puzzleStep:story.puzzleStep,evidence:story.evidence,shards:story.shards}}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
 }
 setInterval(persist,10000).unref();
@@ -126,7 +131,10 @@ for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let 
 for(let i=0;i<200;i++)spawn('crystal');
 for(const [realm,special,plant] of [['cave','deepCrystal','glowMushroom'],['guardian','starDust','starFlower']]){for(let i=0;i<95;i++)spawn(special,realm);for(let i=0;i<35;i++)spawn(plant,realm);for(const type of ['wood','stone','berry','fiber'])for(let i=0;i<35;i++)spawn(type,realm);}
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(realm='island'){return {type:"state",realm,realms:REALMS,portals:PORTALS.filter(p=>p.realm===realm).map(p=>({...p,unlocked:story.phase==='complete'||story.mission>=p.min})),players:[...players.values()].filter(p=>realmOf(p)===realm),resources:[...resources.values()].filter(p=>realmOf(p)===realm),mobs:realm==='island'?mobState():[],buildings:[...buildings.values()].filter(p=>realmOf(p)===realm),recipes:RECIPES,achievementDefs:ACH,cropDefs:CROPS,relicDefs:RELICS,worldRadius:REALMS[realm].radius,safeCamp:realmCamp(realm),shipwreck:realm==='island'?SHIPWRECK:null,sideSites:sideState().filter(p=>realmOf(p)===realm),enchantDefs:ENCHANTS,altars:realm==='island'?ALTARS:[{realm,x:0,z:realm==='cave'?175:135}],tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,journalEntries:journalEntries(),story:storyState()};}
+const unlockedRealm=realm=>realm==='island'||story.phase==='complete'||story.mission>=(realm==='cave'?48:58);
+const gateAccess=(p,type)=>{const gate=PORTAL_TYPES[type];return !!gate&&unlockedRealm(gate.realm)&&(gate.realm==='island'||p.visitedRealms?.includes(gate.realm));};
+const networkGates=()=>[...buildings.values()].filter(b=>Object.hasOwn(PORTAL_TYPES,b.type)).map(b=>({id:b.id,type:b.type,realm:realmOf(b),x:b.x,z:b.z,name:b.name||PORTAL_TYPES[b.type].name}));
+function snapshot(realm='island'){return {type:"state",realm,realms:REALMS,networkGates:networkGates(),portalTypes:PORTAL_TYPES,portals:PORTALS.filter(p=>p.realm===realm).map(p=>({...p,unlocked:story.phase==='complete'||story.mission>=p.min})),players:[...players.values()].filter(p=>realmOf(p)===realm),resources:[...resources.values()].filter(p=>realmOf(p)===realm),mobs:realm==='island'?mobState():[],buildings:[...buildings.values()].filter(p=>realmOf(p)===realm),recipes:RECIPES,achievementDefs:ACH,cropDefs:CROPS,relicDefs:RELICS,worldRadius:REALMS[realm].radius,safeCamp:realmCamp(realm),shipwreck:realm==='island'?SHIPWRECK:null,sideSites:sideState().filter(p=>realmOf(p)===realm),enchantDefs:ENCHANTS,altars:realm==='island'?ALTARS:[{realm,x:0,z:realm==='cave'?175:135}],tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,journalEntries:journalEntries(),story:storyState()};}
 function broadcast(data,realm=null){const payload=JSON.stringify(data);for(const [ws,p] of players)if((!realm||realmOf(p)===realm)&&ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<2*1024*1024)ws.send(payload);}
 function broadcastWorlds(){for(const realm of Object.keys(REALMS))broadcast(snapshot(realm),realm);}
 wss.on("connection",ws=>{
@@ -148,14 +156,14 @@ wss.on("connection",ws=>{
       if(!Object.hasOwn(REALMS,p.realm))p.realm='island';for(const k of ITEMS)p[k]=Number.isSafeInteger(p[k])&&p[k]>=0?p[k]:0;
       p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,loot:0,harvest:0,...p.progress};
       p.hunger=Number.isFinite(p.hunger)?Math.max(0,Math.min(100,p.hunger)):100;p.thirst=Number.isFinite(p.thirst)?Math.max(0,Math.min(100,p.thirst)):100;
-      p.xp=Number.isSafeInteger(p.xp)&&p.xp>=0?p.xp:0;p.totalXP=Number.isSafeInteger(p.totalXP)&&p.totalXP>=p.xp?p.totalXP:p.xp;p.level=Math.min(50,1+Math.floor(p.totalXP/250));p.enchants=Object.fromEntries(Object.keys(ENCHANTS).map(k=>[k,Math.max(0,Math.min(3,Number.isInteger(p.enchants?.[k])?p.enchants[k]:0))]));p.visited=Array.isArray(p.visited)?p.visited:[];
+      p.xp=Number.isSafeInteger(p.xp)&&p.xp>=0?p.xp:0;p.totalXP=Number.isSafeInteger(p.totalXP)&&p.totalXP>=p.xp?p.totalXP:p.xp;p.level=Math.min(50,1+Math.floor(p.totalXP/250));p.enchants=Object.fromEntries(Object.keys(ENCHANTS).map(k=>[k,Math.max(0,Math.min(3,Number.isInteger(p.enchants?.[k])?p.enchants[k]:0))]));p.visited=Array.isArray(p.visited)?p.visited:[];p.visitedRealms=[...new Set(['island',p.realm,...(Array.isArray(p.visitedRealms)?p.visitedRealms.filter(v=>Object.hasOwn(REALMS,v)):[]),...(p.achievements.includes('deepTraveler')?['cave']:[]),...(p.achievements.includes('starTraveler')?['guardian']:[])])];
       p.health=Number.isFinite(p.health)&&p.health>0?Math.min(100,p.health):100;
       send(ws,{type:"welcome",id:p.id,x:p.x,z:p.z,rot:p.rot,realm:realmOf(p),fresh});
       unlock(ws,p,'arrival');for(const [other,o] of players){if(other!==ws&&identities.has(other)){unlock(ws,p,'team');unlock(other,o,'team');}}send(ws,snapshot(realmOf(p)));
     }
     if(!identities.has(ws))return;
     if(m.type==="requestState")send(ws,snapshot(realmOf(p)));
-    if(m.type==='portal'){const portal=PORTALS.find(o=>o.id===m.item);if(!portal||!near(p,portal,5)){send(ws,{type:'notice',message:'Подойди к порталу'});return;}if(story.phase!=='complete'&&story.mission<portal.min){send(ws,{type:'notice',message:'Портал ещё закрыт сюжетными печатями'});return;}p.realm=portal.to;p.x=portal.tx;p.z=portal.tz;protectedUntil.set(p.id,Date.now()+10000);if(p.realm==='cave')unlock(ws,p,'deepTraveler');if(p.realm==='guardian')unlock(ws,p,'starTraveler');persist();send(ws,{type:'realmChanged',realm:p.realm,x:p.x,z:p.z,rot:p.rot});broadcastWorlds();return;}
+    if(m.type==='portal'){const portal=PORTALS.find(o=>o.id===m.item);if(!portal||!near(p,portal,5)){send(ws,{type:'notice',message:'Подойди к порталу'});return;}if(story.phase!=='complete'&&story.mission<portal.min){send(ws,{type:'notice',message:'Портал ещё закрыт сюжетными печатями'});return;}p.realm=portal.to;if(!p.visitedRealms.includes(p.realm))p.visitedRealms.push(p.realm);p.x=portal.tx;p.z=portal.tz;protectedUntil.set(p.id,Date.now()+10000);if(p.realm==='cave')unlock(ws,p,'deepTraveler');if(p.realm==='guardian')unlock(ws,p,'starTraveler');persist();send(ws,{type:'realmChanged',realm:p.realm,x:p.x,z:p.z,rot:p.rot});broadcastWorlds();return;}
     if(m.type==="move"&&[m.x,m.z,m.rot].every(Number.isFinite)&&(!m.realm||m.realm===p.realm)){
       const now=Date.now();if(now-lastMove<30)return;lastMove=now;
       const radius=Math.hypot(m.x,m.z),limit=REALMS[p.realm].radius,scale=radius>limit?limit/radius:1;
@@ -172,18 +180,34 @@ wss.on("connection",ws=>{
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()].filter(q=>sameRealm(p,q))},realmOf(p));
       const timer=setTimeout(()=>{const r=spawn(item.type,realmOf(item));broadcast({type:'resourceAdded',resource:r},realmOf(item));},30000);timer.unref();
     }
+    if(m.type==='renameGate'){
+      const b=buildings.get(m.item);if(!b||!Object.hasOwn(PORTAL_TYPES,b.type)||!near(p,b,4.8)||typeof m.name!=='string')return;
+      const name=m.name.trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,32);if(!name)return;b.name=name;persist();broadcastWorlds();return;
+    }
+    if(m.type==='travelGate'){
+      const source=buildings.get(m.item),target=buildings.get(m.target);
+      if(!source||!Object.hasOwn(PORTAL_TYPES,source.type)||!near(p,source,4.8)){send(ws,{type:'notice',message:'Подойди к построенному порталу'});return;}
+      if(!target||!Object.hasOwn(PORTAL_TYPES,target.type)||target.id===source.id){send(ws,{type:'notice',message:'Выбери другой построенный портал'});return;}
+      if(!gateAccess(p,source.type)||!gateAccess(p,target.type)||!unlockedRealm(realmOf(target))||!p.visitedRealms.includes(realmOf(target))){send(ws,{type:'notice',message:'Сначала открой и посети это измерение по сюжету'});return;}
+      if(realmOf(source)!==realmOf(target)){
+        const advanced=realmOf(source)==='guardian'||realmOf(target)==='guardian'?'starGate':'deepGate';
+        if(source.type!==advanced&&target.type!==advanced){send(ws,{type:'notice',message:'Для перехода между этими мирами нужен соответствующий портал'});return;}
+      }
+      p.realm=realmOf(target);p.x=target.x;p.z=target.z;protectedUntil.set(p.id,Date.now()+5000);unlock(ws,p,'portalNetwork');persist();send(ws,{type:'realmChanged',realm:p.realm,x:p.x,z:p.z,rot:p.rot});broadcastWorlds();return;
+    }
     if(m.type==='craft'){
       const recipe=typeof m.item==='string'&&Object.hasOwn(RECIPES,m.item)?RECIPES[m.item]:null;
-      if(!recipe)return;
+      if(!recipe)return;if(Object.hasOwn(PORTAL_TYPES,m.item)&&!gateAccess(p,m.item)){send(ws,{type:'notice',message:'Сначала открой и посети это измерение по сюжету'});return;}
       if(recipe.station&&!nearStation(p,recipe.station)){send(ws,{type:'notice',message:'Подойди к нужной станции'});return;}
       if(!Object.entries(recipe.cost).every(([k,n])=>p[k]>=n)){send(ws,{type:'notice',message:'Недостаточно материалов'});return;}
       for(const [k,n] of Object.entries(recipe.cost))p[k]-=n;
       p[m.item]=(p[m.item]||0)+(recipe.qty||1);p.progress.craft++;awardXP(p,5);unlock(ws,p,'craft1');if(p.progress.craft>=25)unlock(ws,p,'craft25');if(m.item==='ingot')unlock(ws,p,'iron');if(m.item==='ironPickaxe')unlock(ws,p,'pickaxe');send(ws,snapshot(realmOf(p)));send(ws,{type:'notice',message:'Предмет создан'});
     }
     if(m.type==='place'&&PLACEABLE.has(m.item)&&p[m.item]>0&&buildings.size<600){
+      if(Object.hasOwn(PORTAL_TYPES,m.item)&&!gateAccess(p,m.item)){send(ws,{type:'notice',message:'Портал пока недоступен'});return;}
       const x=p.x+Math.sin(p.rot)*3,z=p.z+Math.cos(p.rot)*3;
       if(Math.hypot(x,z)>REALMS[p.realm].radius-3||[...buildings.values()].some(b=>sameRealm(p,b)&&Math.hypot(x-b.x,z-b.z)<1.5)){send(ws,{type:'notice',message:'Здесь нельзя разместить предмет'});return;}
-      const b={id:randomUUID(),type:m.item,realm:p.realm,x,z,rot:p.rot,...(m.item==='chest'?{storage:{}}:{})};buildings.set(b.id,b);p[m.item]--;p.progress.build++;awardXP(p,10);if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcastWorlds();
+      const b={id:randomUUID(),type:m.item,realm:p.realm,x,z,rot:p.rot,...(m.item==='chest'?{storage:{}}:{}),...(Object.hasOwn(PORTAL_TYPES,m.item)?{name:PORTAL_TYPES[m.item].name+' '+(networkGates().length+1)}:{})};buildings.set(b.id,b);p[m.item]--;p.progress.build++;if(Object.hasOwn(PORTAL_TYPES,m.item))unlock(ws,p,'portalBuilder');awardXP(p,10);if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcastWorlds();
     }
     if(m.type==='storage'){
       const box=buildings.get(m.item);if(!box||box.type!=='chest'||!near(p,box,4)){send(ws,{type:'notice',message:'Подойди к общему сундуку'});return;}
