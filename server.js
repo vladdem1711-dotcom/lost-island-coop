@@ -38,7 +38,10 @@ const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest'
 const buildings=new Map();
 const nearStation=(p,type)=>[...buildings.values()].some(b=>b.type===type&&Math.hypot(p.x-b.x,p.z-b.z)<5);
 const mobs = [];
-const safe=(x,z)=>Math.hypot(x,z-8)<22;
+const SAFE_CAMP={x:0,z:8,radius:22,name:'Безопасный лагерь'};
+const SHIPWRECK={x:18,z:132,name:'Место кораблекрушения'};
+const safe=(x,z)=>Math.hypot(x-SAFE_CAMP.x,z-SAFE_CAMP.z)<SAFE_CAMP.radius;
+const spawnAtWreck=()=>{const a=Math.random()*Math.PI*2,r=5+Math.random()*3;return {x:SHIPWRECK.x+Math.cos(a)*r,z:SHIPWRECK.z+Math.sin(a)*r,rot:Math.PI};};
 for(let i=0;i<36;i++){const a=i*2.399963,r=32+(i*37%110),x=Math.cos(a)*r,z=Math.sin(a)*r; mobs.push({id:'mob-'+i,type:i%3===0?'boar':'wolf',x,z,homeX:x,homeZ:z,rot:a,mode:'roam',phase:a,nextHit:0});}
 const mobState=()=>mobs.map(({id,type,x,z,rot,mode})=>({id,type,x,z,rot,mode}));
 const saveFile=path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.SAVE_DIR||path.join(__dirname,"data"),"players.json");
@@ -90,11 +93,11 @@ function spawn(type){
 for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?100:60);i++) spawn(type);
 for(let i=0;i<35;i++)spawn('crystal');
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,sideSites:sideState(),enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,story:storyState()};}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,safeCamp:SAFE_CAMP,shipwreck:SHIPWRECK,sideSites:sideState(),enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,story:storyState()};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
-  const p={id:randomUUID(),name:"Путник",x:Math.random()*4-2,z:8,rot:0,wood:0,stone:0,berries:0,health:100,...Object.fromEntries(ITEMS.map(k=>[k,0]))};
+  const p={id:randomUUID(),name:"Путник",...spawnAtWreck(),wood:0,stone:0,berries:0,health:100,...Object.fromEntries(ITEMS.map(k=>[k,0]))};
   players.set(ws,p);
   let lastMove=0;
   ws.on("error",()=>ws.terminate());
@@ -107,13 +110,13 @@ wss.on("connection",ws=>{
       const key=typeof m.key==="string"&&/^[a-f0-9-]{36}$/i.test(m.key)?m.key:randomUUID();
       if([...identities.values()].includes(key)){ws.close(1008,"Already connected");return;}
       identities.set(ws,key);
-      if(Object.hasOwn(saves,key))Object.assign(p,saves[key]);
+      const fresh=!Object.hasOwn(saves,key);if(!fresh)Object.assign(p,saves[key]);else protectedUntil.set(p.id,Date.now()+20000);
       for(const k of ITEMS)p[k]=Number.isSafeInteger(p[k])&&p[k]>=0?p[k]:0;
       p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,loot:0,...p.progress};
       p.hunger=Number.isFinite(p.hunger)?Math.max(0,Math.min(100,p.hunger)):100;p.thirst=Number.isFinite(p.thirst)?Math.max(0,Math.min(100,p.thirst)):100;
       p.xp=Number.isSafeInteger(p.xp)&&p.xp>=0?p.xp:0;p.totalXP=Number.isSafeInteger(p.totalXP)&&p.totalXP>=p.xp?p.totalXP:p.xp;p.level=Math.min(50,1+Math.floor(p.totalXP/250));p.enchants=Object.fromEntries(Object.keys(ENCHANTS).map(k=>[k,Math.max(0,Math.min(3,Number.isInteger(p.enchants?.[k])?p.enchants[k]:0))]));p.visited=Array.isArray(p.visited)?p.visited:[];
       p.health=Number.isFinite(p.health)&&p.health>0?Math.min(100,p.health):100;
-      send(ws,{type:"welcome",id:p.id,x:p.x,z:p.z});
+      send(ws,{type:"welcome",id:p.id,x:p.x,z:p.z,rot:p.rot,fresh});
       unlock(ws,p,'arrival');for(const [other,o] of players){if(other!==ws&&identities.has(other)){unlock(ws,p,'team');unlock(other,o,'team');}}send(ws,snapshot());
     }
     if(!identities.has(ws))return;
@@ -214,14 +217,14 @@ wss.on("connection",ws=>{
     if(m.type==="consumeBerry"&&p.berries>0&&(p.hunger<89||p.health<89)){p.berries--;p.health=Math.min(100,p.health+12);p.hunger=Math.min(100,p.hunger+28);send(ws,snapshot());}
     if(m.type==='drink'&&Math.hypot(p.x,p.z)>=145){p.thirst=100;send(ws,snapshot());}
   });
-  ws.on("close",()=>{persist();identities.delete(ws);players.delete(ws);broadcast(snapshot());});
+  ws.on("close",()=>{persist();protectedUntil.delete(p.id);identities.delete(ws);players.delete(ws);broadcast(snapshot());});
 });
 let lastTick=Date.now();const protectedUntil=new Map();
 setInterval(()=>{
  const now=Date.now(),dt=Math.min(.2,(now-lastTick)/1000);lastTick=now;
  if(story.phase==='trial'&&now>story.deadline){story.phase='ready';story.round=0;story.step=0;story.deadline=0;broadcast({type:'notice',message:'Испытание завершилось. Попробуй ещё раз.'});}
  const active=[...players.entries()].filter(([ws])=>identities.has(ws));
- for(const [ws,p] of active){p.hunger=Math.max(0,p.hunger-dt*.08125);p.thirst=Math.max(0,p.thirst-dt*.13125);if(p.health<=0){p.health=100;p.hunger=100;p.thirst=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:0;p.z=bed?.type==='bed'?bed.z:8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}else if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);else if(rank(p,'regen')&&!mobs.some(m=>Math.hypot(m.x-p.x,m.z-p.z)<18))p.health=Math.min(100,p.health+dt*.3*rank(p,'regen'));}
+ for(const [ws,p] of active){p.hunger=Math.max(0,p.hunger-dt*.08125);p.thirst=Math.max(0,p.thirst-dt*.13125);if(p.health<=0){p.health=100;p.hunger=100;p.thirst=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:SAFE_CAMP.x;p.z=bed?.type==='bed'?bed.z:SAFE_CAMP.z;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}else if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);else if(rank(p,'regen')&&!mobs.some(m=>Math.hypot(m.x-p.x,m.z-p.z)<18))p.health=Math.min(100,p.health+dt*.3*rank(p,'regen'));}
  for(const m of mobs){
   let target=null,dist=Infinity;
   for(const [ws,p] of active){if(safe(p.x,p.z)||(protectedUntil.get(p.id)||0)>now)continue;const d=Math.hypot(p.x-m.x,p.z-m.z);if(d<dist){dist=d;target=p;}}
