@@ -115,6 +115,10 @@ local function gate(realm,x,z,dest,tx,tz,min)
  prompt(p,"Перейти",dest,function(pl) if states[pl].mission>=min then enter(pl,dest,tx,tz) else tell(pl,"Открой врата по сюжету") end end)
 end
 gate("island",-310,-390,"cave",0,190,48);gate("cave",0,196,"island",-302,-390,0);gate("cave",0,-205,"guardian",0,150,58);gate("guardian",0,156,"cave",0,-197,48)
+for realm,rad in pairs(radii) do
+ local well=part(world,"Источник",Vector3.new(5,2,5),pos(realm,realm=="island" and 90 or 8,realm=="island" and 710 or realm=="cave" and 185 or 145,1),Color3.fromRGB(80,179,211),Enum.Material.Glass)
+ prompt(well,"Пить / набрать воду","Источник",function(p)local s=states[p];s.thirst=100;if (s.inv.wateringCan or 0)>0 then s.inv.water=5 end;send(p)end)
+end
 local spawn=Instance.new("SpawnLocation");spawn.Anchored=true;spawn.Size=Vector3.new(6,1,6);spawn.Position=pos("island",90,730,1);spawn.Neutral=true;spawn.Parent=world
 local function station(p,k)
  if not k then return true end
@@ -163,11 +167,12 @@ remote.OnServerEvent:Connect(function(p,action,key)
  if action=="craft" then local r=C.Recipes[key];if not r or not has(s,r.cost) or not station(p,r.station) then tell(p,"Не хватает материалов или станции");return end
   if key=="deepGate" and s.mission<48 or key=="starGate" and s.mission<58 then return end;pay(s,r.cost);give(s,key,r.qty or 1);s.xp+=5
  elseif action=="eat" and food[key] and (s.inv[key] or 0)>0 then give(s,key,-1);s.hunger=math.min(100,s.hunger+food[key])
+ elseif action=="bandage" and (s.inv.bandage or 0)>0 then local hum=p.Character and p.Character:FindFirstChildOfClass("Humanoid");if hum and hum.Health<hum.MaxHealth then give(s,"bandage",-1);hum.Health=math.min(hum.MaxHealth,hum.Health+35) end
  elseif action=="place" and placeable[key] and (s.inv[key] or 0)>0 then
   local rt=root(p);if not rt then return end;local count=0;for _ in pairs(structures)do count+=1 end;if count>=300 then return end
-  local v=rt.Position+rt.CFrame.LookVector*7;v=Vector3.new(v.X,1.5,v.Z)
+  local v=rt.Position+rt.CFrame.LookVector*7;v=Vector3.new(v.X,1.5,v.Z);if Vector3.new(v.X-offsets[s.realm],0,v.Z).Magnitude>radii[s.realm]-3 then return end
   local size=key=="wall" and Vector3.new(8,7,1) or key=="floor" and Vector3.new(8,1,8) or Vector3.new(5,3,4)
-  local b=part(world,name(key),size,v,Color3.fromRGB(143,103,66),Enum.Material.WoodPlanks);structures[b]=key;give(s,key,-1)
+  local b=part(world,name(key),size,v,Color3.fromRGB(143,103,66),Enum.Material.WoodPlanks);structures[b]=key;b:SetAttribute("Realm",s.realm);give(s,key,-1)
   if key=="garden" then
    local plot={seed=nil,at=0};plots[b]=plot
    prompt(b,"Грядка",name(key),function(pl)
@@ -177,7 +182,7 @@ remote.OnServerEvent:Connect(function(p,action,key)
     elseif os.time()-plot.at>=C.Crops[plot.seed].seconds then local d=C.Crops[plot.seed];give(st,d.produce,d.min);give(st,plot.seed,1);plot.seed=nil;tell(pl,"Урожай собран") else tell(pl,"Растение ещё растёт") end;send(pl)
    end)
   elseif key=="well" then prompt(b,"Набрать воду","Колодец",function(pl)local st=states[pl];st.thirst=100;if (st.inv.wateringCan or 0)>0 then st.inv.water=5 end;send(pl)end)
-  elseif key:find("Gate") then prompt(b,"Переместиться",name(key),function(pl)for dest,typ in pairs(structures)do if dest~=b and typ==key then local rr=root(pl);if rr then rr.CFrame=CFrame.new(dest.Position+Vector3.new(0,5,0));end;break end end end)
+  elseif key:find("Gate") then prompt(b,"Переместиться",name(key),function(pl)for dest,typ in pairs(structures)do if dest~=b and typ==key and dest:GetAttribute("Realm")==states[pl].realm then local rr=root(pl);if rr then rr.CFrame=CFrame.new(dest.Position+Vector3.new(0,5,0));end;break end end end)
   end
  elseif action=="rune" then local d=C.Runes[key];local n=s.runes[key] or 0;if not d or n>=3 or s.mission<({0,8,20})[n+1] or s.xp<d.cost[n+1] or (s.inv.crystal or 0)<({2,4,7})[n+1] or d.realm and d.realm~=s.realm then return end
   s.xp-=d.cost[n+1];give(s,"crystal",-({2,4,7})[n+1]);s.runes[key]=n+1
