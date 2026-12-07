@@ -1,10 +1,11 @@
 {
   "name": "lost-island-coop",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "LOST ISLAND CO-OP multiplayer prototype",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "ws": "^8.18.0"
