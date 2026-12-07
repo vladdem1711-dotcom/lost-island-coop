@@ -20,12 +20,16 @@ const server = http.createServer((req,res) => {
 const wss = new WebSocket.Server({server,maxPayload:4096});
 const players = new Map();
 const resources = new Map();
+const mobs = [];
+const safe=(x,z)=>Math.hypot(x,z-8)<22;
+for(let i=0;i<36;i++){const a=i*2.399963,r=32+(i*37%110),x=Math.cos(a)*r,z=Math.sin(a)*r; mobs.push({id:'mob-'+i,type:i%3===0?'boar':'wolf',x,z,homeX:x,homeZ:z,rot:a,mode:'roam',phase:a,nextHit:0});}
+const mobState=()=>mobs.map(({id,type,x,z,rot,mode})=>({id,type,x,z,rot,mode}));
 const saveFile=path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.SAVE_DIR||path.join(__dirname,"data"),"players.json");
 let saves={};
 try{saves=JSON.parse(fs.readFileSync(saveFile,"utf8"));}catch(e){if(e.code!=="ENOENT")console.error("Save read:",e.message);}
 const identities=new Map();
 function persist(){
-  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries};}
+  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health};}
   try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(saveFile+".tmp",JSON.stringify(saves));fs.renameSync(saveFile+".tmp",saveFile);}catch(e){console.error("Save write:",e.message);}
 }
 setInterval(persist,10000).unref();
@@ -38,11 +42,11 @@ function spawn(type){
 }
 for(const type of ["wood","stone","berry"]) for(let i=0;i<100;i++) spawn(type);
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()]};}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState()};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
-  const p={id:randomUUID(),name:"Путник",x:Math.random()*4-2,z:8,rot:0,wood:0,stone:0,berries:0};
+  const p={id:randomUUID(),name:"Путник",x:Math.random()*4-2,z:8,rot:0,wood:0,stone:0,berries:0,health:100};
   players.set(ws,p);
   let lastMove=0;
   ws.on("error",()=>ws.terminate());
@@ -56,6 +60,7 @@ wss.on("connection",ws=>{
       if([...identities.values()].includes(key)){ws.close(1008,"Already connected");return;}
       identities.set(ws,key);
       if(Object.hasOwn(saves,key))Object.assign(p,saves[key]);
+      p.health=Number.isFinite(p.health)&&p.health>0?Math.min(100,p.health):100;
       send(ws,{type:"welcome",id:p.id,x:p.x,z:p.z});
       send(ws,snapshot());
     }
@@ -74,9 +79,25 @@ wss.on("connection",ws=>{
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()]});
       const timer=setTimeout(()=>{spawn(item.type);broadcast(snapshot());},30000);timer.unref();
     }
-    if(m.type==="consumeBerry"&&p.berries>0){p.berries--;send(ws,snapshot());}
+    if(m.type==="consumeBerry"&&p.berries>0){p.berries--;p.health=Math.min(100,p.health+12);send(ws,snapshot());}
   });
   ws.on("close",()=>{persist();identities.delete(ws);players.delete(ws);broadcast(snapshot());});
 });
-setInterval(()=>broadcast({type:"state",players:[...players.values()]}),100);
+let lastTick=Date.now();const protectedUntil=new Map();
+setInterval(()=>{
+ const now=Date.now(),dt=Math.min(.2,(now-lastTick)/1000);lastTick=now;
+ const active=[...players.entries()].filter(([ws])=>identities.has(ws));
+ for(const [ws,p] of active){if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);if(p.health<=0){p.health=100;p.x=0;p.z=8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}}
+ for(const m of mobs){
+  let target=null,dist=Infinity;
+  for(const [ws,p] of active){if(safe(p.x,p.z)||(protectedUntil.get(p.id)||0)>now)continue;const d=Math.hypot(p.x-m.x,p.z-m.z);if(d<dist){dist=d;target=p;}}
+  const range=m.type==='wolf'?17:11, chase=target&&dist<range&&Math.hypot(m.x-m.homeX,m.z-m.homeZ)<26;
+  m.mode=chase?'alert':'roam';m.phase+=dt*.18;
+  const tx=chase?target.x:m.homeX+Math.cos(m.phase)*5,tz=chase?target.z:m.homeZ+Math.sin(m.phase)*5;
+  const dx=tx-m.x,dz=tz-m.z,d=Math.hypot(dx,dz),speed=chase?(m.type==='wolf'?4.1:3.3):1.1;
+  if(d>(chase?1.5:.15)){const step=Math.min(speed*dt,d),nx=m.x+dx/d*step,nz=m.z+dz/d*step;if(!safe(nx,nz)&&Math.hypot(nx,nz)<151){m.x=nx;m.z=nz;}m.rot=Math.atan2(dx,dz);}
+  if(chase&&dist<1.9&&now>=m.nextHit){m.nextHit=now+1600;target.health=Math.max(0,target.health-(m.type==='wolf'?9:12));}
+ }
+ broadcast({type:'state',players:[...players.values()],mobs:mobState()});
+},100);
 server.listen(port,"0.0.0.0",()=>console.log("LOST ISLAND CO-OP listening on "+port));
