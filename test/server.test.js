@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {spawn}=require('node:child_process');
+const {spawn,spawnSync}=require('node:child_process');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
@@ -18,12 +18,13 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  async function wait(c,p){for(let i=0;i<100;i++){const m=c.messages.find(p);if(m)return m;await sleep(40);}throw Error('Expected message missing');}
  function send(c,m){c.ws.send(JSON.stringify(m));}
  try{
- await start();assert.match(await (await fetch(url)).text(),/LOST ISLAND/);
+ await start();const html=await (await fetch(url)).text();assert.match(html,/LOST ISLAND/);assert.equal((await fetch(url+'/three.module.js')).status,200);const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];const syntax=spawnSync(process.execPath,['--input-type=module','--check'],{input:script,encoding:'utf8'});assert.equal(syntax.status,0,syntax.stderr);
  const a=await connect(),b=await connect(),c=await connect(),d=await connect();
  const welcome=await wait(a,m=>m.type==='welcome');await wait(a,m=>m.type==='state'&&m.players.length===4);
  const extra=await connect();await wait(extra,m=>m.type==='full');
- const state=await wait(a,m=>m.type==='state'&&m.resources.length>0);
- const item=state.resources[0];send(a,{type:'move',x:item.x,z:item.z,rot:1});
+ const state=await wait(a,m=>m.type==='state'&&m.resources?.length===300);
+ assert.ok(state.resources.some(r=>Math.hypot(r.x,r.z)>100));
+ const item=state.resources.find(r=>Math.hypot(r.x,r.z)>100);send(a,{type:'move',x:item.x,z:item.z,rot:1});
  await wait(b,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.x===item.x&&p.z===item.z));
  send(a,{type:'gather',id:item.id});
  await wait(b,m=>m.type==='gathered'&&m.resourceId===item.id);
