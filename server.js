@@ -8,6 +8,7 @@ const server = http.createServer((req,res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   console.log("HTTP",req.method,pathname);
   if (pathname === "/health") { res.writeHead(200); return res.end("ok"); }
+  if (pathname === "/three.module.js") {res.writeHead(200,{"Content-Type":"text/javascript; charset=utf-8"});return fs.createReadStream(path.join(__dirname,"node_modules","three","build","three.module.js")).pipe(res);}
   if (pathname === "/favicon.ico") {res.writeHead(204);return res.end();}
   if (pathname !== "/" && pathname !== "/index.html") { res.writeHead(404); return res.end("Not found"); }
   fs.readFile(path.join(__dirname,"public","index.html"),(err,body)=>{
