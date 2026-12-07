@@ -1,6 +1,6 @@
 {
   "name": "lost-island-coop",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "LOST ISLAND CO-OP multiplayer prototype",
   "main": "server.js",
   "scripts": {
@@ -8,7 +8,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "three": "0.160.0"
   },
   "engines": {
     "node": ">=18"
