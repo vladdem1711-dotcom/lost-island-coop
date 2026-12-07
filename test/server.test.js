@@ -25,7 +25,7 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  const state=await wait(a,m=>m.type==='state'&&m.resources?.length===540);
  assert.ok(state.resources.some(r=>Math.hypot(r.x,r.z)>100));
  assert.equal(state.mobs.length,36);assert.equal(state.mobs.filter(m=>m.type==='wolf').length,24);assert.equal(state.mobs.filter(m=>m.type==='boar').length,12);
- assert.equal(Object.keys(state.recipes).length,15);
+ assert.equal(Object.keys(state.recipes).length,15);assert.equal(Object.keys(state.achievementDefs).length,15);await wait(a,m=>m.type==='achievement'&&m.id==='arrival');await wait(a,m=>m.type==='achievement'&&m.id==='team');
  send(a,{type:'craft',item:'ingot'});await wait(a,m=>m.type==='notice'&&m.message==='Подойди к нужной станции');
  const item=state.resources.find(r=>r.type==='wood'&&Math.hypot(r.x,r.z)>100);send(a,{type:'move',x:item.x,z:item.z,rot:1});
  await wait(b,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.x===item.x&&p.z===item.z));
@@ -34,10 +34,11 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  const field=item.type==='berry'?'berries':item.type;
  await wait(a,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p[field]===1));
  const second=state.resources.find(r=>r.type==='wood'&&r.id!==item.id&&Math.hypot(r.x,r.z)<30);await sleep(50);send(a,{type:'move',x:second.x,z:second.z,rot:1});await wait(b,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.x===second.x&&p.z===second.z));send(a,{type:'gather',id:second.id});await wait(a,m=>m.type==='gathered'&&m.resourceId===second.id);send(a,{type:'craft',item:'plank'});await wait(a,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.plank===3&&p.wood===0));
- send(a,{type:'craft',item:'rope'});await wait(a,m=>m.type==='notice'&&m.message==='Недостаточно ресурсов');
+ send(a,{type:'craft',item:'rope'});await wait(a,m=>m.type==='notice'&&m.message==='Недостаточно материалов');
+ await wait(a,m=>m.type==='achievement'&&m.id==='gather1');await wait(a,m=>m.type==='achievement'&&m.id==='craft1');
  await stop();await start();
  const again=await connect(a.key);const restored=await wait(again,m=>m.type==='welcome');
  assert.equal(restored.x,second.x);assert.equal(restored.z,second.z);
- await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.plank===3&&p.wood===0));
+ await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.plank===3&&p.wood===0&&p.achievements.includes('craft1')&&p.achievements.includes('gather1')));
  }finally{for(const ws of sockets)ws.terminate();await stop();fs.rmSync(dir,{recursive:true,force:true});}
 });
