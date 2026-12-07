@@ -15,7 +15,7 @@ const realmCamp=realm=>realm==='cave'?{x:0,z:190,radius:16,realm,name:'Подз�
 // Public-domain CC0 model data is bundled locally, not hotlinked.
 const modelPack=JSON.parse(fs.readFileSync(path.join(__dirname,'assets','kenney-models.json'),'utf8'));
 const modelBuffers=new Map(Object.entries(modelPack.models).map(([key,model])=>[key,Buffer.from(model.data,'base64')]));
-const threeAddons=new Set(['loaders/GLTFLoader.js','utils/BufferGeometryUtils.js']);
+const threeAddons=new Set(['loaders/GLTFLoader.js','utils/BufferGeometryUtils.js','utils/SkeletonUtils.js']);
 const server = http.createServer((req,res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   console.log("HTTP",req.method,pathname);
