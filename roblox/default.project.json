@@ -1,0 +1,23 @@
+{
+  "name": "Lost Island Roblox",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "LostIsland": {
+        "$path": "src/Shared"
+      }
+    },
+    "ServerScriptService": {
+      "LostIsland": {
+        "$path": "src/Server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "LostIsland": {
+          "$path": "src/Client"
+        }
+      }
+    }
+  }
+}
