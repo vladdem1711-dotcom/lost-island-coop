@@ -18,7 +18,7 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  async function wait(c,p){for(let i=0;i<100;i++){const m=c.messages.find(p);if(m)return m;await sleep(40);}throw Error('Expected message missing');}
  function send(c,m){c.ws.send(JSON.stringify(m));}
  try{
- await start();const html=await (await fetch(url)).text();assert.match(html,/LOST ISLAND/);assert.equal((await fetch(url+'/three.module.js')).status,200);const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];const syntax=spawnSync(process.execPath,['--input-type=module','--check'],{input:script,encoding:'utf8'});assert.equal(syntax.status,0,syntax.stderr);
+ await start();const html=await (await fetch(url)).text();assert.match(html,/LOST ISLAND/);for(const id of ['actionBar','navResume','navCraft','navStory','navRunes','navAchievements','navHelp','contextPrompt','craftSearch','craftFilter','helpPanel','startMessage'])assert.ok(html.includes('id="'+id+'"'),'Missing interface element: '+id);const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'Duplicate interface IDs');assert.equal((await fetch(url+'/three.module.js')).status,200);const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];const syntax=spawnSync(process.execPath,['--input-type=module','--check'],{input:script,encoding:'utf8'});assert.equal(syntax.status,0,syntax.stderr);
  const a=await connect(),b=await connect(),c=await connect(),d=await connect();
  const welcome=await wait(a,m=>m.type==='welcome');await wait(a,m=>m.type==='state'&&m.players.length===4);
  const extra=await connect();await wait(extra,m=>m.type==='full');
