@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LOST ISLAND CO-OP · 0.5</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LOST ISLAND CO-OP · 0.6.1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;overflow:hidden;background:#102c38;color:#fff;font-family:Inter,system-ui,Arial}canvas{display:block;outline:none}
 #hud,#status,#hint{position:fixed;z-index:4;background:#092331d9;border:1px solid #ffffff2e;backdrop-filter:blur(12px);box-shadow:0 8px 30px #00131e55}
@@ -28,7 +28,7 @@ button{border:0;border-radius:12px;background:linear-gradient(135deg,#a8edb7,#6b
 <div class="field">Имя игрока</div><input id="playerName" maxlength="18" placeholder="Путник" value="Путник">
 <button id="join">Войти в мир</button><p class="small">Для игры через интернет все игроки должны использовать один публичный адрес сервера. Лучше играть с клавиатурой и мышью.</p></div></div>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import * as THREE from '/three.module.js';
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc8d4);scene.fog=new THREE.FogExp2(0x9bc8d4,.0065);
 const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,450);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
