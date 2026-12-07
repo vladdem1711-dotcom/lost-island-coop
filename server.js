@@ -12,11 +12,25 @@ const realmOf=o=>o?.realm||'island';
 const sameRealm=(a,b)=>realmOf(a)===realmOf(b);
 const PORTALS=[{id:'cave-in',realm:'island',x:-310,z:-390,to:'cave',tx:0,tz:190,min:48,name:'Врата подземелий'},{id:'cave-out',realm:'cave',x:0,z:196,to:'island',tx:-302,tz:-390,min:0,name:'Вернуться на остров'},{id:'guardian-in',realm:'cave',x:0,z:-205,to:'guardian',tx:0,tz:150,min:58,name:'Врата хранителя'},{id:'guardian-out',realm:'guardian',x:0,z:156,to:'cave',tx:0,tz:-197,min:0,name:'Вернуться в подземелье'}];
 const realmCamp=realm=>realm==='cave'?{x:0,z:190,radius:16,realm,name:'Подземный приют'}:realm==='guardian'?{x:0,z:150,radius:16,realm,name:'Приют звёзд'}:SAFE_CAMP;
+// Public-domain CC0 model data is bundled locally, not hotlinked.
+const modelPack=JSON.parse(fs.readFileSync(path.join(__dirname,'assets','kenney-models.json'),'utf8'));
+const modelBuffers=new Map(Object.entries(modelPack.models).map(([key,model])=>[key,Buffer.from(model.data,'base64')]));
+const threeAddons=new Set(['loaders/GLTFLoader.js','utils/BufferGeometryUtils.js']);
 const server = http.createServer((req,res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   console.log("HTTP",req.method,pathname);
   if (pathname === "/health") { res.writeHead(200); return res.end("ok"); }
   if (pathname === "/three.module.js") {return fs.readFile(path.join(__dirname,"node_modules","three","build","three.module.js"),(err,body)=>{if(err){res.writeHead(500);return res.end("Missing graphics module");}res.writeHead(200,{"Content-Type":"text/javascript; charset=utf-8"});res.end(body);});}
+  if (pathname.startsWith('/models/')) {
+    const key=pathname.match(/^\/models\/([a-z]+)\.glb$/)?.[1],body=modelBuffers.get(key);
+    if(!body){res.writeHead(404);return res.end('Model not found');}
+    res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'public, max-age=86400','Content-Length':body.length});return res.end(body);
+  }
+  if (pathname.startsWith('/three-addons/')) {
+    const file=pathname.slice('/three-addons/'.length);
+    if(!threeAddons.has(file)){res.writeHead(404);return res.end('Not found');}
+    return fs.readFile(path.join(__dirname,'node_modules','three','examples','jsm',file),(err,body)=>{if(err){res.writeHead(404);return res.end('Module not found');}res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=86400'});res.end(body);});
+  }
   if (pathname === "/favicon.ico") {res.writeHead(204);return res.end();}
   if (pathname !== "/" && pathname !== "/index.html") { res.writeHead(404); return res.end("Not found"); }
   fs.readFile(path.join(__dirname,"public","index.html"),(err,body)=>{
