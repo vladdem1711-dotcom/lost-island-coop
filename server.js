@@ -9,7 +9,7 @@ const server = http.createServer((req,res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   console.log("HTTP",req.method,pathname);
   if (pathname === "/health") { res.writeHead(200); return res.end("ok"); }
-  if (pathname === "/three.module.js") {res.writeHead(200,{"Content-Type":"text/javascript; charset=utf-8"});return fs.createReadStream(path.join(__dirname,"node_modules","three","build","three.module.js")).pipe(res);}
+  if (pathname === "/three.module.js") {return fs.readFile(path.join(__dirname,"node_modules","three","build","three.module.js"),(err,body)=>{if(err){res.writeHead(500);return res.end("Missing graphics module");}res.writeHead(200,{"Content-Type":"text/javascript; charset=utf-8"});res.end(body);});}
   if (pathname === "/favicon.ico") {res.writeHead(204);return res.end();}
   if (pathname !== "/" && pathname !== "/index.html") { res.writeHead(404); return res.end("Not found"); }
   fs.readFile(path.join(__dirname,"public","index.html"),(err,body)=>{
@@ -38,10 +38,12 @@ let saves={};
 try{saves=JSON.parse(fs.readFileSync(saveFile,"utf8"));}catch(e){if(e.code!=="ENOENT")console.error("Save read:",e.message);}
 const buildingFile=path.join(path.dirname(saveFile),'buildings.json');
 try{for(const b of JSON.parse(fs.readFileSync(buildingFile,'utf8')))if(PLACEABLE.has(b.type))buildings.set(b.id,b);}catch(e){if(e.code!=='ENOENT')console.error('Building load:',e.message);}
+const combinedFile=path.join(path.dirname(saveFile),'world-save.json');
+try{const data=JSON.parse(fs.readFileSync(combinedFile,'utf8'));if(data.players&&Array.isArray(data.buildings)){saves=data.players;buildings.clear();for(const b of data.buildings)if(PLACEABLE.has(b.type))buildings.set(b.id,b);}}catch(e){if(e.code!=='ENOENT')console.error('World save read:',e.message);}
 const identities=new Map();
 function persist(){
-  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
-  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(saveFile+".tmp",JSON.stringify(saves));fs.renameSync(saveFile+".tmp",saveFile);fs.writeFileSync(buildingFile+".tmp",JSON.stringify([...buildings.values()]));fs.renameSync(buildingFile+".tmp",buildingFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
+  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
+  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()]}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
 }
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
@@ -73,6 +75,7 @@ wss.on("connection",ws=>{
       if(Object.hasOwn(saves,key))Object.assign(p,saves[key]);
       for(const k of ITEMS)p[k]=Number.isSafeInteger(p[k])&&p[k]>=0?p[k]:0;
       p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,...p.progress};
+      p.hunger=Number.isFinite(p.hunger)?Math.max(0,Math.min(100,p.hunger)):100;p.thirst=Number.isFinite(p.thirst)?Math.max(0,Math.min(100,p.thirst)):100;
       p.health=Number.isFinite(p.health)&&p.health>0?Math.min(100,p.health):100;
       send(ws,{type:"welcome",id:p.id,x:p.x,z:p.z});
       unlock(ws,p,'arrival');for(const [other,o] of players){if(other!==ws&&identities.has(other)){unlock(ws,p,'team');unlock(other,o,'team');}}send(ws,snapshot());
@@ -96,7 +99,7 @@ wss.on("connection",ws=>{
       const timer=setTimeout(()=>{spawn(item.type);broadcast(snapshot());},30000);timer.unref();
     }
     if(m.type==='craft'){
-      const recipe=Object.hasOwn(RECIPES,m.item)?RECIPES[m.item]:null;
+      const recipe=typeof m.item==='string'&&Object.hasOwn(RECIPES,m.item)?RECIPES[m.item]:null;
       if(!recipe)return;
       if(recipe.station&&!nearStation(p,recipe.station)){send(ws,{type:'notice',message:'Подойди к нужной станции'});return;}
       if(!Object.entries(recipe.cost).every(([k,n])=>p[k]>=n)){send(ws,{type:'notice',message:'Недостаточно материалов'});return;}
@@ -118,7 +121,8 @@ wss.on("connection",ws=>{
       send(ws,{type:'saved',at:p.lastManualSave,bedId:bed.id});send(ws,snapshot());
     }
     if(m.type==='useBandage'&&p.bandage>0&&p.health<100){p.bandage--;p.health=Math.min(100,p.health+35);send(ws,snapshot());}
-    if(m.type==="consumeBerry"&&p.berries>0){p.berries--;p.health=Math.min(100,p.health+12);send(ws,snapshot());}
+    if(m.type==="consumeBerry"&&p.berries>0&&(p.hunger<89||p.health<89)){p.berries--;p.health=Math.min(100,p.health+12);p.hunger=Math.min(100,p.hunger+28);send(ws,snapshot());}
+    if(m.type==='drink'&&Math.hypot(p.x,p.z)>=145){p.thirst=100;send(ws,snapshot());}
   });
   ws.on("close",()=>{persist();identities.delete(ws);players.delete(ws);broadcast(snapshot());});
 });
@@ -126,7 +130,7 @@ let lastTick=Date.now();const protectedUntil=new Map();
 setInterval(()=>{
  const now=Date.now(),dt=Math.min(.2,(now-lastTick)/1000);lastTick=now;
  const active=[...players.entries()].filter(([ws])=>identities.has(ws));
- for(const [ws,p] of active){if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);if(p.health<=0){p.health=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:0;p.z=bed?.type==='bed'?bed.z:8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}}
+ for(const [ws,p] of active){p.hunger=Math.max(0,p.hunger-dt*.08125);p.thirst=Math.max(0,p.thirst-dt*.13125);if(p.health<=0){p.health=100;p.hunger=100;p.thirst=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:0;p.z=bed?.type==='bed'?bed.z:8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}else if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);}
  for(const m of mobs){
   let target=null,dist=Infinity;
   for(const [ws,p] of active){if(safe(p.x,p.z)||(protectedUntil.get(p.id)||0)>now)continue;const d=Math.hypot(p.x-m.x,p.z-m.z);if(d<dist){dist=d;target=p;}}
