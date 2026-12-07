@@ -23,19 +23,27 @@ const players = new Map();
 const resources = new Map();
 const RECIPES={"plank":{"cost":{"wood":2},"qty":3},"rope":{"cost":{"fiber":3}},"brick":{"cost":{"clay":2,"coal":1},"station":"furnace","qty":2},"workbench":{"cost":{"wood":8,"stone":4}},"furnace":{"cost":{"stone":12,"clay":6},"station":"workbench"},"ingot":{"cost":{"ore":2,"coal":1},"station":"furnace"},"pickaxe":{"cost":{"wood":3,"stone":4},"station":"workbench"},"ironPickaxe":{"cost":{"ingot":3,"plank":2},"station":"workbench"},"campfire":{"cost":{"wood":4,"stone":4}},"bandage":{"cost":{"fiber":4}},"wall":{"cost":{"plank":5,"rope":1},"station":"workbench"},"floor":{"cost":{"plank":4},"station":"workbench"},"chest":{"cost":{"plank":6,"ingot":1},"station":"workbench"},"torch":{"cost":{"wood":2,"coal":1}},"ironPlate":{"cost":{"ingot":2},"station":"workbench"}};
 RECIPES.bed={cost:{plank:8,fiber:6,rope:2},station:'workbench'};
-const ENCHANTS={"fortune":{"name":"Удача","description":"Шанс на дополнительный ресурс: 15/30/45%","cost":[100,250,500]},"guard":{"name":"Защита","description":"Снижение игрового урона: 10/20/30%","cost":[100,250,500]},"speed":{"name":"Скорость","description":"Скорость движения: +5/10/15%","cost":[100,250,500]},"regen":{"name":"Регенерация","description":"Восстановление здоровья вне опасности: 0.3/0.6/0.9 в секунду","cost":[100,250,500]},"endurance":{"name":"Выносливость","description":"Расход энергии при беге: −10/20/30%","cost":[100,250,500]},"night":{"name":"Ночное зрение","description":"Улучшение освещения ночью","cost":[100,250,500]}};
+const CROPS={"berrySeed":{"name":"Ягодный куст","produce":"berries","seconds":180,"min":3,"max":5,"color":11874120},"carrotSeed":{"name":"Морковь","produce":"carrot","seconds":300,"min":2,"max":4,"color":15309635},"potatoSeed":{"name":"Картофель","produce":"potato","seconds":420,"min":3,"max":5,"color":12690039},"wheatSeed":{"name":"Пшеница","produce":"wheat","seconds":600,"min":3,"max":6,"color":14796395},"pumpkinSeed":{"name":"Тыква","produce":"pumpkin","seconds":720,"min":1,"max":2,"color":15698486},"flowerSeed":{"name":"Магический цветок","produce":"magicFlower","seconds":1200,"min":1,"max":2,"color":10980841}};
+RECIPES.garden={cost:{wood:4,clay:2}};
+RECIPES.wateringCan={cost:{wood:2,clay:3}};
+RECIPES.well={cost:{stone:12,plank:4},station:'workbench'};
+RECIPES.bread={cost:{wheat:3},station:'campfire'};
+RECIPES.stew={cost:{potato:1,carrot:1},station:'campfire'};
+RECIPES.crystal={cost:{magicFlower:2},station:'workbench'};
+const FOOD={berries:{hunger:28,health:12},carrot:{hunger:16,health:4},potato:{hunger:18,health:3},pumpkin:{hunger:35,health:5},bread:{hunger:40,health:6},stew:{hunger:50,health:10}};
+const ENCHANTS={"fortune":{"name":"Удача","description":"Шанс на дополнительный ресурс: 15/30/45%","cost":[100,250,500]},"guard":{"name":"Защита","description":"Снижение игрового урона: 10/20/30%","cost":[100,250,500]},"speed":{"name":"Скорость","description":"Скорость движения: +5/10/15%","cost":[100,250,500]},"regen":{"name":"Регенерация","description":"Восстановление здоровья вне опасности: 0.3/0.6/0.9 в секунду","cost":[100,250,500]},"endurance":{"name":"Выносливость","description":"Расход энергии при беге: −10/20/30%","cost":[100,250,500]},"night":{"name":"Ночное зрение","description":"Улучшение освещения ночью","cost":[100,250,500]},"fertility":{"name":"Плодородие","description":"Шанс дополнительного урожая: 15/30/45%","cost":[100,250,500]},"nature":{"name":"Магия природы","description":"Время роста −10/20/30%","cost":[100,250,500]}};
 const ALTARS=[{x:20,z:40},{x:-325,z:-390},{x:380,z:310},{x:-420,z:340},{x:480,z:-320}];
 const TIER_MISSIONS=[0,8,20];
 const TIER_CRYSTALS=[2,4,7];
 const rank=(p,k)=>p.enchants?.[k]||0;
 function awardXP(p,n){p.xp=Math.min(Number.MAX_SAFE_INTEGER,p.xp+n);p.totalXP=Math.min(Number.MAX_SAFE_INTEGER,p.totalXP+n);p.level=Math.min(50,1+Math.floor(p.totalXP/250));}
-const ITEMS=['wood','stone','berries','ore','coal','clay','fiber','crystal',...Object.keys(RECIPES)];
+const ITEMS=[...new Set(['wood','stone','berries','ore','coal','clay','fiber','crystal','water',...Object.keys(CROPS),...Object.values(CROPS).map(v=>v.produce),...Object.keys(RECIPES)])];
 const ACH={"arrival":["Первый шаг","Войти в мир"],"gather1":["Первые находки","Собрать первый ресурс"],"gather50":["Запасливый","Собрать 50 ресурсов"],"craft1":["Мастер на все руки","Создать первый предмет"],"craft25":["Ремесленник","Создать 25 предметов"],"bench":["Начало цивилизации","Разместить верстак"],"furnace":["Эра огня","Разместить печку"],"iron":["Железный век","Выплавить первый слиток"],"builder":["Архитектор","Разместить 10 объектов"],"explore":["За горизонтом","Добраться до окраины острова"],"ruins":["Тайны прошлого","Посетить каменные руины"],"team":["Не один","Войти в мир вместе с другим игроком"],"ore":["Подземные богатства","Добыть железную руду"],"pickaxe":["Прочный инструмент","Создать железную кирку"],"camp":["Дом на острове","Разместить костёр"]};
 ACH.bed=['Свой уголок','Сохранить прогресс у кровати'];
 ACH.enchanter=['Магия острова','Получить первое зачарование'];
 ACH.masterRune=['Мастер рун','Улучшить зачарование до третьей ступени'];
 function unlock(ws,p,id){if(p.achievements.includes(id))return;p.achievements.push(id);send(ws,{type:'achievement',id,title:ACH[id][0],description:ACH[id][1]});}
-const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest','torch','bed']);
+const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest','torch','bed','garden','well']);
 const buildings=new Map();
 const nearStation=(p,type)=>[...buildings.values()].some(b=>b.type===type&&Math.hypot(p.x-b.x,p.z-b.z)<5);
 const mobs = [];
@@ -80,6 +88,9 @@ try{const stored=JSON.parse(fs.readFileSync(combinedFile,'utf8')).openedCaches;i
 const runeChance=site=>site.type==='ruin'?.08:site.rarity==='rare'?.05:.02;
 function rollLootEnchant(p,site,random=Math.random){if(random()>=runeChance(site))return null;const options=Object.keys(ENCHANTS).filter(k=>rank(p,k)<3&&story.mission>=TIER_MISSIONS[rank(p,k)]);if(!options.length)return null;const key=options[Math.floor(random()*options.length)],tier=rank(p,key)+1;p.enchants[key]=tier;return {key,name:ENCHANTS[key].name,tier};}
 ACH.treasure=['Первая находка','Обыскать тайник в необязательной локации'];
+ACH.firstPlant=['Первый росток','Посадить семена на грядке'];
+ACH.firstHarvest=['Первый урожай','Собрать урожай с грядки'];
+ACH.gardener=['Садовод острова','Собрать 10 урожаев'];
 ACH.ancientGift=['Дар древних','Найти зачарование в необязательном сундуке'];
 ACH.explorerLoot=['Остров полон тайн','Обыскать 10 необязательных тайников'];
 const sideState=()=>SIDE_SITES.map(s=>({...s,opened:openedCaches.has(s.id)}));
@@ -99,7 +110,7 @@ function spawn(type){
 for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?600:360);i++) spawn(type);
 for(let i=0;i<200;i++)spawn('crystal');
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,worldRadius:WORLD_RADIUS,safeCamp:SAFE_CAMP,shipwreck:SHIPWRECK,sideSites:sideState(),enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,story:storyState()};}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,cropDefs:CROPS,worldRadius:WORLD_RADIUS,safeCamp:SAFE_CAMP,shipwreck:SHIPWRECK,sideSites:sideState(),enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,story:storyState()};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
@@ -118,7 +129,7 @@ wss.on("connection",ws=>{
       identities.set(ws,key);
       const fresh=!Object.hasOwn(saves,key);if(!fresh)Object.assign(p,saves[key]);else protectedUntil.set(p.id,Date.now()+20000);
       for(const k of ITEMS)p[k]=Number.isSafeInteger(p[k])&&p[k]>=0?p[k]:0;
-      p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,loot:0,...p.progress};
+      p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,loot:0,harvest:0,...p.progress};
       p.hunger=Number.isFinite(p.hunger)?Math.max(0,Math.min(100,p.hunger)):100;p.thirst=Number.isFinite(p.thirst)?Math.max(0,Math.min(100,p.thirst)):100;
       p.xp=Number.isSafeInteger(p.xp)&&p.xp>=0?p.xp:0;p.totalXP=Number.isSafeInteger(p.totalXP)&&p.totalXP>=p.xp?p.totalXP:p.xp;p.level=Math.min(50,1+Math.floor(p.totalXP/250));p.enchants=Object.fromEntries(Object.keys(ENCHANTS).map(k=>[k,Math.max(0,Math.min(3,Number.isInteger(p.enchants?.[k])?p.enchants[k]:0))]));p.visited=Array.isArray(p.visited)?p.visited:[];
       p.health=Number.isFinite(p.health)&&p.health>0?Math.min(100,p.health):100;
@@ -138,7 +149,7 @@ wss.on("connection",ws=>{
       if(item.type==='ore'&&!p.pickaxe&&!p.ironPickaxe){send(ws,{type:'notice',message:'Для руды нужна кирка'});return;}
       resources.delete(item.id);
       const field=item.type==="berry"?"berries":item.type;
-      p[field]+=(item.type==='ore'&&p.ironPickaxe?2:1)+(Math.random()<rank(p,'fortune')*.15?1:0);awardXP(p,2);
+      p[field]+=(item.type==='ore'&&p.ironPickaxe?2:1)+(Math.random()<rank(p,'fortune')*.15?1:0);awardXP(p,2);if(['berry','fiber'].includes(item.type)&&Math.random()<.3){const keys=Object.keys(CROPS),seed=keys[Math.floor(Math.random()*keys.length)];p[seed]++;send(ws,{type:'notice',message:'Найдены семена: '+CROPS[seed].name});}
       p.progress.gather++;unlock(ws,p,'gather1');if(p.progress.gather>=50)unlock(ws,p,'gather50');if(item.type==='ore')unlock(ws,p,'ore');
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()]});
       const timer=setTimeout(()=>{spawn(item.type);broadcast(snapshot());},30000);timer.unref();
@@ -195,11 +206,36 @@ wss.on("connection",ws=>{
       const site=SIDE_SITES.find(s=>s.id===m.item);
       if(!site||!near(p,site,3.5)){send(ws,{type:'notice',message:'Подойди к сундуку'});return;}
       if(openedCaches.has(site.id)){send(ws,{type:'notice',message:'Этот тайник уже пуст'});return;}
-      const rewards={};for(const [key,min,max] of LOOT_TABLES[site.type])rewards[key]=min+Math.floor(Math.random()*(max-min+1));
+      const rewards={};for(const [key,min,max] of LOOT_TABLES[site.type])rewards[key]=min+Math.floor(Math.random()*(max-min+1));if(Math.random()<.5){const seeds=Object.keys(CROPS),seed=seeds[Math.floor(Math.random()*seeds.length)];rewards[seed]=1+Math.floor(Math.random()*3);}
       openedCaches.add(site.id);for(const [key,n] of Object.entries(rewards))p[key]+=n;
       p.progress.loot++;awardXP(p,site.rarity==='rare'?120:60);unlock(ws,p,'treasure');if(p.progress.loot>=10)unlock(ws,p,'explorerLoot');
       const enchantment=rollLootEnchant(p,site);if(enchantment){unlock(ws,p,'enchanter');if(enchantment.tier===3)unlock(ws,p,'masterRune');unlock(ws,p,'ancientGift');}
       persist();send(ws,{type:'lootFound',name:site.name,rewards,enchantment,xp:site.rarity==='rare'?120:60});broadcast(snapshot());
+    }
+    if(m.type==='fillWater'){
+      if(!p.wateringCan){send(ws,{type:'notice',message:'Сначала создай лейку'});return;}
+      if(Math.hypot(p.x,p.z)<740&&!nearStation(p,'well')){send(ws,{type:'notice',message:'Подойди к берегу или колодцу'});return;}
+      p.water=8;persist();send(ws,snapshot());send(ws,{type:'notice',message:'Лейка наполнена: 8 поливов'});return;
+    }
+    if(m.type==='farm'){
+      const plot=buildings.get(m.item);
+      if(!plot||plot.type!=='garden'||!near(p,plot,4)){send(ws,{type:'notice',message:'Подойди к грядке'});return;}
+      if(m.action==='plant'){
+        if(plot.crop||typeof m.seed!=='string'||!Object.hasOwn(CROPS,m.seed)||!p[m.seed]){send(ws,{type:'notice',message:'Нужна пустая грядка и семена'});return;}
+        p[m.seed]--;plot.crop={seed:m.seed,plantedAt:Date.now(),readyAt:null,wateredAt:null};awardXP(p,5);unlock(ws,p,'firstPlant');
+      }else if(m.action==='water'){
+        if(!plot.crop||plot.crop.readyAt||!p.wateringCan||p.water<1){send(ws,{type:'notice',message:'Нужны посаженные семена и наполненная лейка'});return;}
+        const now=Date.now();p.water--;plot.crop.wateredAt=now;plot.crop.readyAt=now+CROPS[plot.crop.seed].seconds*1000*(1-.1*rank(p,'nature'));
+      }else if(m.action==='harvest'){
+        if(!plot.crop?.readyAt||Date.now()<plot.crop.readyAt){send(ws,{type:'notice',message:'Урожай ещё не созрел'});return;}
+        const seed=plot.crop.seed,crop=CROPS[seed];if(!crop)return;const n=crop.min+Math.floor(Math.random()*(crop.max-crop.min+1))+(Math.random()<rank(p,'fertility')*.15?1:0);
+        p[crop.produce]+=n;p[seed]+=1+(Math.random()<.35?1:0);delete plot.crop;p.progress.harvest++;awardXP(p,20);unlock(ws,p,'firstHarvest');if(p.progress.harvest>=10)unlock(ws,p,'gardener');send(ws,{type:'notice',message:'Собран урожай: '+crop.name+' ×'+n+' и семена'});
+      }else return;
+      persist();broadcast(snapshot());return;
+    }
+    if(m.type==='eatFood'){
+      if(typeof m.item!=='string'||!Object.hasOwn(FOOD,m.item)||!p[m.item]||(p.hunger>=89&&p.health>=89))return;
+      const food=FOOD[m.item];p[m.item]--;p.hunger=Math.min(100,p.hunger+food.hunger);p.health=Math.min(100,p.health+food.health);send(ws,snapshot());return;
     }
     if(m.type==='enchant'){
       if(typeof m.item!=='string'||!Object.hasOwn(ENCHANTS,m.item))return;
