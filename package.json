@@ -1,6 +1,6 @@
 {
   "name": "lost-island-coop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "LOST ISLAND CO-OP multiplayer prototype",
   "main": "server.js",
   "scripts": {
