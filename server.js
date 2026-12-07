@@ -22,9 +22,17 @@ const players = new Map();
 const resources = new Map();
 const RECIPES={"plank":{"cost":{"wood":2},"qty":3},"rope":{"cost":{"fiber":3}},"brick":{"cost":{"clay":2,"coal":1},"station":"furnace","qty":2},"workbench":{"cost":{"wood":8,"stone":4}},"furnace":{"cost":{"stone":12,"clay":6},"station":"workbench"},"ingot":{"cost":{"ore":2,"coal":1},"station":"furnace"},"pickaxe":{"cost":{"wood":3,"stone":4},"station":"workbench"},"ironPickaxe":{"cost":{"ingot":3,"plank":2},"station":"workbench"},"campfire":{"cost":{"wood":4,"stone":4}},"bandage":{"cost":{"fiber":4}},"wall":{"cost":{"plank":5,"rope":1},"station":"workbench"},"floor":{"cost":{"plank":4},"station":"workbench"},"chest":{"cost":{"plank":6,"ingot":1},"station":"workbench"},"torch":{"cost":{"wood":2,"coal":1}},"ironPlate":{"cost":{"ingot":2},"station":"workbench"}};
 RECIPES.bed={cost:{plank:8,fiber:6,rope:2},station:'workbench'};
-const ITEMS=['wood','stone','berries','ore','coal','clay','fiber',...Object.keys(RECIPES)];
+const ENCHANTS={"fortune":{"name":"Удача","description":"Шанс на дополнительный ресурс: 15/30/45%","cost":[100,250,500]},"guard":{"name":"Защита","description":"Снижение игрового урона: 10/20/30%","cost":[100,250,500]},"speed":{"name":"Скорость","description":"Скорость движения: +5/10/15%","cost":[100,250,500]},"regen":{"name":"Регенерация","description":"Восстановление здоровья вне опасности: 0.3/0.6/0.9 в секунду","cost":[100,250,500]},"endurance":{"name":"Выносливость","description":"Расход энергии при беге: −10/20/30%","cost":[100,250,500]},"night":{"name":"Ночное зрение","description":"Улучшение освещения ночью","cost":[100,250,500]}};
+const ALTARS=[{x:15,z:9},{x:-65,z:-78}];
+const TIER_MISSIONS=[0,8,20];
+const TIER_CRYSTALS=[2,4,7];
+const rank=(p,k)=>p.enchants?.[k]||0;
+function awardXP(p,n){p.xp=Math.min(Number.MAX_SAFE_INTEGER,p.xp+n);p.totalXP=Math.min(Number.MAX_SAFE_INTEGER,p.totalXP+n);p.level=Math.min(50,1+Math.floor(p.totalXP/250));}
+const ITEMS=['wood','stone','berries','ore','coal','clay','fiber','crystal',...Object.keys(RECIPES)];
 const ACH={"arrival":["Первый шаг","Войти в мир"],"gather1":["Первые находки","Собрать первый ресурс"],"gather50":["Запасливый","Собрать 50 ресурсов"],"craft1":["Мастер на все руки","Создать первый предмет"],"craft25":["Ремесленник","Создать 25 предметов"],"bench":["Начало цивилизации","Разместить верстак"],"furnace":["Эра огня","Разместить печку"],"iron":["Железный век","Выплавить первый слиток"],"builder":["Архитектор","Разместить 10 объектов"],"explore":["За горизонтом","Добраться до окраины острова"],"ruins":["Тайны прошлого","Посетить каменные руины"],"team":["Не один","Войти в мир вместе с другим игроком"],"ore":["Подземные богатства","Добыть железную руду"],"pickaxe":["Прочный инструмент","Создать железную кирку"],"camp":["Дом на острове","Разместить костёр"]};
 ACH.bed=['Свой уголок','Сохранить прогресс у кровати'];
+ACH.enchanter=['Магия острова','Получить первое зачарование'];
+ACH.masterRune=['Мастер рун','Улучшить зачарование до третьей ступени'];
 function unlock(ws,p,id){if(p.achievements.includes(id))return;p.achievements.push(id);send(ws,{type:'achievement',id,title:ACH[id][0],description:ACH[id][1]});}
 const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest','torch','bed']);
 const buildings=new Map();
@@ -61,20 +69,21 @@ const storyState=()=>({...story,seals:[...story.seals],sites:SEALS,arena:ARENA,n
 const near=(p,o,r=3.8)=>Math.hypot(p.x-o.x,p.z-o.z)<=r;
 const identities=new Map();
 function persist(){
-  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
+  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,xp:p.xp,totalXP:p.totalXP,enchants:p.enchants,visited:p.visited,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
   try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()],story:{version:3,seals:story.seals,phase:story.phase,mission:story.mission,delivered:story.delivered,puzzleStep:story.puzzleStep}}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
 }
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
 
 function spawn(type){
-  const angle=Math.random()*Math.PI*2, radius=Math.random()<0.25?5+Math.random()*30:35+Math.sqrt(Math.random())*115;
+  const angle=Math.random()*Math.PI*2, radius=type==='crystal'?35+Math.sqrt(Math.random())*105:Math.random()<0.25?5+Math.random()*30:35+Math.sqrt(Math.random())*115;
   const item={id:randomUUID(),type,x:Math.cos(angle)*radius,z:Math.sin(angle)*radius};
   resources.set(item.id,item);
 }
 for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?100:60);i++) spawn(type);
+for(let i=0;i<35;i++)spawn('crystal');
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,story:storyState()};}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,story:storyState()};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
@@ -95,6 +104,7 @@ wss.on("connection",ws=>{
       for(const k of ITEMS)p[k]=Number.isSafeInteger(p[k])&&p[k]>=0?p[k]:0;
       p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,...p.progress};
       p.hunger=Number.isFinite(p.hunger)?Math.max(0,Math.min(100,p.hunger)):100;p.thirst=Number.isFinite(p.thirst)?Math.max(0,Math.min(100,p.thirst)):100;
+      p.xp=Number.isSafeInteger(p.xp)&&p.xp>=0?p.xp:0;p.totalXP=Number.isSafeInteger(p.totalXP)&&p.totalXP>=p.xp?p.totalXP:p.xp;p.level=Math.min(50,1+Math.floor(p.totalXP/250));p.enchants=Object.fromEntries(Object.keys(ENCHANTS).map(k=>[k,Math.max(0,Math.min(3,Number.isInteger(p.enchants?.[k])?p.enchants[k]:0))]));p.visited=Array.isArray(p.visited)?p.visited:[];
       p.health=Number.isFinite(p.health)&&p.health>0?Math.min(100,p.health):100;
       send(ws,{type:"welcome",id:p.id,x:p.x,z:p.z});
       unlock(ws,p,'arrival');for(const [other,o] of players){if(other!==ws&&identities.has(other)){unlock(ws,p,'team');unlock(other,o,'team');}}send(ws,snapshot());
@@ -112,7 +122,7 @@ wss.on("connection",ws=>{
       if(item.type==='ore'&&!p.pickaxe&&!p.ironPickaxe){send(ws,{type:'notice',message:'Для руды нужна кирка'});return;}
       resources.delete(item.id);
       const field=item.type==="berry"?"berries":item.type;
-      p[field]+=item.type==="ore"&&p.ironPickaxe?2:1;
+      p[field]+=(item.type==='ore'&&p.ironPickaxe?2:1)+(Math.random()<rank(p,'fortune')*.15?1:0);awardXP(p,2);
       p.progress.gather++;unlock(ws,p,'gather1');if(p.progress.gather>=50)unlock(ws,p,'gather50');if(item.type==='ore')unlock(ws,p,'ore');
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()]});
       const timer=setTimeout(()=>{spawn(item.type);broadcast(snapshot());},30000);timer.unref();
@@ -123,18 +133,19 @@ wss.on("connection",ws=>{
       if(recipe.station&&!nearStation(p,recipe.station)){send(ws,{type:'notice',message:'Подойди к нужной станции'});return;}
       if(!Object.entries(recipe.cost).every(([k,n])=>p[k]>=n)){send(ws,{type:'notice',message:'Недостаточно материалов'});return;}
       for(const [k,n] of Object.entries(recipe.cost))p[k]-=n;
-      p[m.item]=(p[m.item]||0)+(recipe.qty||1);p.progress.craft++;unlock(ws,p,'craft1');if(p.progress.craft>=25)unlock(ws,p,'craft25');if(m.item==='ingot')unlock(ws,p,'iron');if(m.item==='ironPickaxe')unlock(ws,p,'pickaxe');send(ws,snapshot());send(ws,{type:'notice',message:'Предмет создан'});
+      p[m.item]=(p[m.item]||0)+(recipe.qty||1);p.progress.craft++;awardXP(p,5);unlock(ws,p,'craft1');if(p.progress.craft>=25)unlock(ws,p,'craft25');if(m.item==='ingot')unlock(ws,p,'iron');if(m.item==='ironPickaxe')unlock(ws,p,'pickaxe');send(ws,snapshot());send(ws,{type:'notice',message:'Предмет создан'});
     }
     if(m.type==='place'&&PLACEABLE.has(m.item)&&p[m.item]>0&&buildings.size<600){
       const x=p.x+Math.sin(p.rot)*3,z=p.z+Math.cos(p.rot)*3;
       if(Math.hypot(x,z)>153||[...buildings.values()].some(b=>Math.hypot(x-b.x,z-b.z)<1.5)){send(ws,{type:'notice',message:'Здесь нельзя разместить предмет'});return;}
-      const b={id:randomUUID(),type:m.item,x,z,rot:p.rot};buildings.set(b.id,b);p[m.item]--;p.progress.build++;if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcast(snapshot());
+      const b={id:randomUUID(),type:m.item,x,z,rot:p.rot};buildings.set(b.id,b);p[m.item]--;p.progress.build++;awardXP(p,10);if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcast(snapshot());
     }
     if(m.type==='storyInteract'){
       if(story.phase==='complete'){send(ws,{type:'notice',message:'Хранитель пробуждён. Остров свободен.'});return;}
       if(story.phase==='locked'){
         const goal=MISSIONS[story.mission];
         if(!goal||(!near(p,goal,4.5)&&!(goal.puzzle&&puzzleNodes(goal).some(n=>near(p,n,2.5))))){send(ws,{type:'notice',message:'Следуй к отмеченной цели задания'});return;}
+        if(!p.visited.includes(goal.id)){p.visited.push(goal.id);awardXP(p,50);}
         let donated=0;for(const [k,n] of Object.entries(goal.cost)){const remaining=Math.max(0,n-(story.delivered[k]||0)),amount=Math.min(remaining,p[k]||0);p[k]-=amount;story.delivered[k]=(story.delivered[k]||0)+amount;donated+=amount;}
         const done=Object.entries(goal.cost).every(([k,n])=>(story.delivered[k]||0)>=n);
         if(!done){if(donated){persist();broadcast(snapshot());}send(ws,{type:'notice',message:donated?'Материалы внесены. Нужны ещё припасы.':'Для задания нужны материалы — смотри журнал.'});return;}
@@ -145,7 +156,7 @@ wss.on("connection",ws=>{
           story.puzzleStep++;if(story.puzzleStep<goal.puzzle.length){persist();broadcast(snapshot());return;}
         }
         if(goal.seal&&!story.seals.includes(goal.seal))story.seals.push(goal.seal);
-        story.mission++;story.delivered={};story.puzzleStep=0;if(story.mission===MISSIONS.length){story.phase='ready';for(const [other,q] of players)if(identities.has(other))unlock(other,q,'expedition');}
+        story.mission++;for(const [other,q] of players)if(identities.has(other))awardXP(q,100+(story.mission%4===0?250:0));story.delivered={};story.puzzleStep=0;if(story.mission===MISSIONS.length){story.phase='ready';for(const [other,q] of players)if(identities.has(other))unlock(other,q,'expedition');}
         persist();broadcast({type:'notice',message:'Задание выполнено: '+goal.name});broadcast(snapshot());return;
       }
       if(story.phase==='ready'){
@@ -158,11 +169,21 @@ wss.on("connection",ws=>{
         if(n!==story.sequence[story.step]){story.step=0;broadcast({type:'notice',message:'Порядок сброшен. Следуй подсказке хранителя.'});return;}
         story.step++;
         if(story.step===3){
-          if(story.round===3){story.phase='complete';story.deadline=0;for(const [other,q] of players)if(identities.has(other)&&near(q,ARENA,25))unlock(other,q,'guardian');persist();broadcast({type:'storyComplete'});broadcast(snapshot());}
+          if(story.round===3){story.phase='complete';story.deadline=0;for(const [other,q] of players)if(identities.has(other)&&near(q,ARENA,25)){awardXP(q,1500);unlock(other,q,'guardian');}persist();broadcast({type:'storyComplete'});broadcast(snapshot());}
           else{story.round++;story.step=0;story.sequence=story.round===2?[2,0,1]:[1,2,0];story.deadline=Date.now()+35000;broadcast(snapshot());}
         }
         return;
       }
+    }
+    if(m.type==='enchant'){
+      if(typeof m.item!=='string'||!Object.hasOwn(ENCHANTS,m.item))return;
+      if(!ALTARS.some(a=>near(p,a,5))){send(ws,{type:'notice',message:'Подойди к магическому алтарю'});return;}
+      const tier=rank(p,m.item);if(tier>=3)return;
+      if(story.mission<TIER_MISSIONS[tier]){send(ws,{type:'notice',message:'Продвинься по сюжету для этой ступени'});return;}
+      const cost=ENCHANTS[m.item].cost[tier],crystals=TIER_CRYSTALS[tier];
+      if(p.xp<cost||p.crystal<crystals){send(ws,{type:'notice',message:'Недостаточно опыта или кристаллов'});return;}
+      p.xp-=cost;p.crystal-=crystals;p.enchants[m.item]=tier+1;
+      unlock(ws,p,'enchanter');if(tier===2)unlock(ws,p,'masterRune');persist();send(ws,snapshot());send(ws,{type:'notice',message:'Зачарование улучшено'});
     }
     if(m.type==='saveAtBed'){
       const bed=[...buildings.values()].filter(b=>b.type==='bed'&&Math.hypot(p.x-b.x,p.z-b.z)<=3.5).sort((a,b)=>Math.hypot(p.x-a.x,p.z-a.z)-Math.hypot(p.x-b.x,p.z-b.z))[0];
@@ -184,7 +205,7 @@ setInterval(()=>{
  const now=Date.now(),dt=Math.min(.2,(now-lastTick)/1000);lastTick=now;
  if(story.phase==='trial'&&now>story.deadline){story.phase='ready';story.round=0;story.step=0;story.deadline=0;broadcast({type:'notice',message:'Испытание завершилось. Попробуй ещё раз.'});}
  const active=[...players.entries()].filter(([ws])=>identities.has(ws));
- for(const [ws,p] of active){p.hunger=Math.max(0,p.hunger-dt*.08125);p.thirst=Math.max(0,p.thirst-dt*.13125);if(p.health<=0){p.health=100;p.hunger=100;p.thirst=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:0;p.z=bed?.type==='bed'?bed.z:8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}else if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);}
+ for(const [ws,p] of active){p.hunger=Math.max(0,p.hunger-dt*.08125);p.thirst=Math.max(0,p.thirst-dt*.13125);if(p.health<=0){p.health=100;p.hunger=100;p.thirst=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:0;p.z=bed?.type==='bed'?bed.z:8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}else if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);else if(rank(p,'regen')&&!mobs.some(m=>Math.hypot(m.x-p.x,m.z-p.z)<18))p.health=Math.min(100,p.health+dt*.3*rank(p,'regen'));}
  for(const m of mobs){
   let target=null,dist=Infinity;
   for(const [ws,p] of active){if(safe(p.x,p.z)||(protectedUntil.get(p.id)||0)>now)continue;const d=Math.hypot(p.x-m.x,p.z-m.z);if(d<dist){dist=d;target=p;}}
@@ -193,7 +214,7 @@ setInterval(()=>{
   const tx=chase?target.x:m.homeX+Math.cos(m.phase)*5,tz=chase?target.z:m.homeZ+Math.sin(m.phase)*5;
   const dx=tx-m.x,dz=tz-m.z,d=Math.hypot(dx,dz),speed=chase?(m.type==='wolf'?4.1:3.3):1.1;
   if(d>(chase?1.5:.15)){const step=Math.min(speed*dt,d),nx=m.x+dx/d*step,nz=m.z+dz/d*step;if(!safe(nx,nz)&&Math.hypot(nx,nz)<151){m.x=nx;m.z=nz;}m.rot=Math.atan2(dx,dz);}
-  if(chase&&dist<1.9&&now>=m.nextHit){m.nextHit=now+1600;target.health=Math.max(0,target.health-(m.type==='wolf'?9:12));}
+  if(chase&&dist<1.9&&now>=m.nextHit){m.nextHit=now+1600;target.health=Math.max(0,target.health-(m.type==='wolf'?9:12)*(1-.1*rank(target,'guard')));}
  }
  broadcast({type:'state',players:[...players.values()],mobs:mobState(),story:storyState()});
 },100);
