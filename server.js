@@ -37,7 +37,8 @@ const TIER_MISSIONS=[0,8,20];
 const TIER_CRYSTALS=[2,4,7];
 const rank=(p,k)=>p.enchants?.[k]||0;
 function awardXP(p,n){p.xp=Math.min(Number.MAX_SAFE_INTEGER,p.xp+n);p.totalXP=Math.min(Number.MAX_SAFE_INTEGER,p.totalXP+n);p.level=Math.min(50,1+Math.floor(p.totalXP/250));}
-const ITEMS=[...new Set(['wood','stone','berries','ore','coal','clay','fiber','crystal','water',...Object.keys(CROPS),...Object.values(CROPS).map(v=>v.produce),...Object.keys(RECIPES)])];
+const RELICS={"relicCompass":{"name":"Компас Рея","lore":"Стрелка указывает не на север, а на сердце острова."},"relicLens":{"name":"Линза маяка","lore":"В стекле отражается свет далёкого шторма."},"relicLeaf":{"name":"Лист вечной рощи","lore":"Сохраняет зелёный цвет даже без солнечного света."},"relicTablet":{"name":"Табличка картографа","lore":"На ней отмечены три контура защитного поля."},"relicGear":{"name":"Шестерня Маи","lore":"Одна из деталей, которые помогали согласовать башни."},"relicShell":{"name":"Раковина приливов","lore":"В ней слышен ровный шум спокойного моря."},"relicStar":{"name":"Камень обсерватории","lore":"Хранит свет давно исчезнувшей звезды."},"relicSeal":{"name":"Печать хранителя","lore":"Память о тех, кто восстановил равновесие."}};
+const ITEMS=[...new Set([...Object.keys(RELICS),'wood','stone','berries','ore','coal','clay','fiber','crystal','water',...Object.keys(CROPS),...Object.values(CROPS).map(v=>v.produce),...Object.keys(RECIPES)])];
 const ACH={"arrival":["Первый шаг","Войти в мир"],"gather1":["Первые находки","Собрать первый ресурс"],"gather50":["Запасливый","Собрать 50 ресурсов"],"craft1":["Мастер на все руки","Создать первый предмет"],"craft25":["Ремесленник","Создать 25 предметов"],"bench":["Начало цивилизации","Разместить верстак"],"furnace":["Эра огня","Разместить печку"],"iron":["Железный век","Выплавить первый слиток"],"builder":["Архитектор","Разместить 10 объектов"],"explore":["За горизонтом","Добраться до окраины острова"],"ruins":["Тайны прошлого","Посетить каменные руины"],"team":["Не один","Войти в мир вместе с другим игроком"],"ore":["Подземные богатства","Добыть железную руду"],"pickaxe":["Прочный инструмент","Создать железную кирку"],"camp":["Дом на острове","Разместить костёр"]};
 ACH.bed=['Свой уголок','Сохранить прогресс у кровати'];
 ACH.enchanter=['Магия острова','Получить первое зачарование'];
@@ -93,6 +94,8 @@ ACH.treasure=['Первая находка','Обыскать тайник в н
 ACH.firstPlant=['Первый росток','Посадить семена на грядке'];
 ACH.firstHarvest=['Первый урожай','Собрать урожай с грядки'];
 ACH.gardener=['Садовод острова','Собрать 10 урожаев'];
+ACH.relicHunter=['Коллекционер прошлого','Найти первый древний артефакт'];
+ACH.relicMaster=['Музей острова','Собрать все восемь древних артефактов'];
 ACH.ancientGift=['Дар древних','Найти зачарование в необязательном сундуке'];
 ACH.explorerLoot=['Остров полон тайн','Обыскать 10 необязательных тайников'];
 const sideState=()=>SIDE_SITES.map(s=>({...s,opened:openedCaches.has(s.id)}));
@@ -107,13 +110,13 @@ process.on("SIGTERM",()=>{persist();process.exit(0);});
 function spawn(type){
   const angle=Math.random()*Math.PI*2, radius=type==='crystal'?100+Math.sqrt(Math.random())*635:Math.random()<0.12?8+Math.random()*85:100+Math.sqrt(Math.random())*650;
   const item={id:randomUUID(),type,x:Math.cos(angle)*radius,z:Math.sin(angle)*radius};
-  resources.set(item.id,item);
+  resources.set(item.id,item);return item;
 }
 for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?600:360);i++) spawn(type);
 for(let i=0;i<200;i++)spawn('crystal');
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,cropDefs:CROPS,worldRadius:WORLD_RADIUS,safeCamp:SAFE_CAMP,shipwreck:SHIPWRECK,sideSites:sideState(),enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,journalEntries:journalEntries(),story:storyState()};}
-function broadcast(data){for(const ws of players.keys())send(ws,data);}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,cropDefs:CROPS,relicDefs:RELICS,worldRadius:WORLD_RADIUS,safeCamp:SAFE_CAMP,shipwreck:SHIPWRECK,sideSites:sideState(),enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,journalEntries:journalEntries(),story:storyState()};}
+function broadcast(data){const payload=JSON.stringify(data);for(const ws of players.keys())if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<2*1024*1024)ws.send(payload);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
   const p={id:randomUUID(),name:"Путник",...spawnAtWreck(),wood:0,stone:0,berries:0,health:100,...Object.fromEntries(ITEMS.map(k=>[k,0]))};
@@ -154,7 +157,7 @@ wss.on("connection",ws=>{
       p[field]+=(item.type==='ore'&&p.ironPickaxe?2:1)+(Math.random()<rank(p,'fortune')*.15?1:0);awardXP(p,2);if(['berry','fiber'].includes(item.type)&&Math.random()<.3){const keys=Object.keys(CROPS),seed=keys[Math.floor(Math.random()*keys.length)];p[seed]++;send(ws,{type:'notice',message:'Найдены семена: '+CROPS[seed].name});}
       p.progress.gather++;unlock(ws,p,'gather1');if(p.progress.gather>=50)unlock(ws,p,'gather50');if(item.type==='ore')unlock(ws,p,'ore');
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()]});
-      const timer=setTimeout(()=>{spawn(item.type);broadcast(snapshot());},30000);timer.unref();
+      const timer=setTimeout(()=>{const r=spawn(item.type);broadcast({type:'resourceAdded',resource:r});},30000);timer.unref();
     }
     if(m.type==='craft'){
       const recipe=typeof m.item==='string'&&Object.hasOwn(RECIPES,m.item)?RECIPES[m.item]:null;
@@ -167,7 +170,20 @@ wss.on("connection",ws=>{
     if(m.type==='place'&&PLACEABLE.has(m.item)&&p[m.item]>0&&buildings.size<600){
       const x=p.x+Math.sin(p.rot)*3,z=p.z+Math.cos(p.rot)*3;
       if(Math.hypot(x,z)>777||[...buildings.values()].some(b=>Math.hypot(x-b.x,z-b.z)<1.5)){send(ws,{type:'notice',message:'Здесь нельзя разместить предмет'});return;}
-      const b={id:randomUUID(),type:m.item,x,z,rot:p.rot};buildings.set(b.id,b);p[m.item]--;p.progress.build++;awardXP(p,10);if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcast(snapshot());
+      const b={id:randomUUID(),type:m.item,x,z,rot:p.rot,...(m.item==='chest'?{storage:{}}:{})};buildings.set(b.id,b);p[m.item]--;p.progress.build++;awardXP(p,10);if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcast(snapshot());
+    }
+    if(m.type==='storage'){
+      const box=buildings.get(m.item);if(!box||box.type!=='chest'||!near(p,box,4)){send(ws,{type:'notice',message:'Подойди к общему сундуку'});return;}
+      if(typeof m.key!=='string'||!ITEMS.includes(m.key)||m.key==='water'||Object.hasOwn(RELICS,m.key)||!Number.isSafeInteger(m.amount)||m.amount<1||m.amount>999)return;
+      box.storage=box.storage||{};const stored=Number.isSafeInteger(box.storage[m.key])?box.storage[m.key]:0;
+      if(m.action==='deposit'){if(p[m.key]<m.amount||Object.values(box.storage).reduce((n,v)=>n+v,0)+m.amount>1000){send(ws,{type:'notice',message:'Недостаточно предметов или сундук заполнен'});return;}p[m.key]-=m.amount;box.storage[m.key]=stored+m.amount;}
+      else if(m.action==='withdraw'){if(stored<m.amount){send(ws,{type:'notice',message:'В сундуке недостаточно предметов'});return;}box.storage[m.key]=stored-m.amount;p[m.key]+=m.amount;if(!box.storage[m.key])delete box.storage[m.key];}
+      else return;
+      persist();broadcast(snapshot());return;
+    }
+    if(m.type==='teamPing'){
+      if(!Number.isFinite(m.x)||!Number.isFinite(m.z)||Math.hypot(m.x,m.z)>WORLD_RADIUS||Date.now()-(p.lastPing||0)<3000)return;
+      p.lastPing=Date.now();broadcast({type:'teamPing',id:p.id,name:p.name,x:m.x,z:m.z,expires:Date.now()+45000});return;
     }
     if(m.type==='storyInteract'){
       if(story.phase==='complete'){send(ws,{type:'notice',message:'Хранитель пробуждён. Остров свободен.'});return;}
@@ -218,8 +234,8 @@ wss.on("connection",ws=>{
       const rewards={};for(const [key,min,max] of LOOT_TABLES[site.type])rewards[key]=min+Math.floor(Math.random()*(max-min+1));if(Math.random()<.5){const seeds=Object.keys(CROPS),seed=seeds[Math.floor(Math.random()*seeds.length)];rewards[seed]=1+Math.floor(Math.random()*3);}
       openedCaches.add(site.id);for(const [key,n] of Object.entries(rewards))p[key]+=n;
       p.progress.loot++;awardXP(p,site.rarity==='rare'?120:60);unlock(ws,p,'treasure');if(p.progress.loot>=10)unlock(ws,p,'explorerLoot');
-      const enchantment=rollLootEnchant(p,site);if(enchantment){unlock(ws,p,'enchanter');if(enchantment.tier===3)unlock(ws,p,'masterRune');unlock(ws,p,'ancientGift');}
-      persist();send(ws,{type:'lootFound',name:site.name,rewards,enchantment,xp:site.rarity==='rare'?120:60});broadcast(snapshot());
+      const relicOptions=Object.keys(RELICS).filter(k=>!p[k]);let relic=null;if(relicOptions.length&&Math.random()<(site.rarity==='rare'?.22:.10)){const key=relicOptions[Math.floor(Math.random()*relicOptions.length)];p[key]=1;relic={key,...RELICS[key]};unlock(ws,p,'relicHunter');if(Object.keys(RELICS).every(k=>p[k]))unlock(ws,p,'relicMaster');}const enchantment=rollLootEnchant(p,site);if(enchantment){unlock(ws,p,'enchanter');if(enchantment.tier===3)unlock(ws,p,'masterRune');unlock(ws,p,'ancientGift');}
+      persist();send(ws,{type:'lootFound',name:site.name,rewards,enchantment,relic,xp:site.rarity==='rare'?120:60});broadcast(snapshot());
     }
     if(m.type==='fillWater'){
       if(!p.wateringCan){send(ws,{type:'notice',message:'Сначала создай лейку'});return;}
@@ -267,7 +283,7 @@ wss.on("connection",ws=>{
     }
     if(m.type==='useBandage'&&p.bandage>0&&p.health<100){p.bandage--;p.health=Math.min(100,p.health+35);send(ws,snapshot());}
     if(m.type==="consumeBerry"&&p.berries>0&&(p.hunger<89||p.health<89)){p.berries--;p.health=Math.min(100,p.health+12);p.hunger=Math.min(100,p.hunger+28);send(ws,snapshot());}
-    if(m.type==='drink'&&Math.hypot(p.x,p.z)>=740){p.thirst=100;send(ws,snapshot());}
+    if(m.type==='drink'&&(Math.hypot(p.x,p.z)>=740||nearStation(p,'well'))){p.thirst=100;send(ws,snapshot());}
   });
   ws.on("close",()=>{persist();protectedUntil.delete(p.id);identities.delete(ws);players.delete(ws);broadcast(snapshot());});
 });
