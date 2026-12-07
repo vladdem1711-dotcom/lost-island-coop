@@ -24,6 +24,7 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  const extra=await connect();await wait(extra,m=>m.type==='full');
  const state=await wait(a,m=>m.type==='state'&&m.resources?.length===300);
  assert.ok(state.resources.some(r=>Math.hypot(r.x,r.z)>100));
+ assert.equal(state.mobs.length,36);assert.equal(state.mobs.filter(m=>m.type==='wolf').length,24);assert.equal(state.mobs.filter(m=>m.type==='boar').length,12);
  const item=state.resources.find(r=>Math.hypot(r.x,r.z)>100);send(a,{type:'move',x:item.x,z:item.z,rot:1});
  await wait(b,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.x===item.x&&p.z===item.z));
  send(a,{type:'gather',id:item.id});
