@@ -5,8 +5,11 @@ const { randomUUID } = require("crypto");
 const WebSocket = require("ws");
 const port = process.env.PORT || 3000;
 const server = http.createServer((req,res) => {
-  if (req.url === "/health") { res.writeHead(200); return res.end("ok"); }
-  if (req.url !== "/" && req.url !== "/index.html") { res.writeHead(404); return res.end("Not found"); }
+  const pathname = new URL(req.url, "http://localhost").pathname;
+  console.log("HTTP",req.method,pathname);
+  if (pathname === "/health") { res.writeHead(200); return res.end("ok"); }
+  if (pathname === "/favicon.ico") {res.writeHead(204);return res.end();}
+  if (pathname !== "/" && pathname !== "/index.html") { res.writeHead(404); return res.end("Not found"); }
   fs.readFile(path.join(__dirname,"public","index.html"),(err,body)=>{
     if(err){res.writeHead(500);return res.end("Missing client");}
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});res.end(body);
