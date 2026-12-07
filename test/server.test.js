@@ -37,9 +37,14 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  const second=state.resources.find(r=>r.type==='wood'&&r.id!==item.id&&Math.hypot(r.x,r.z)<30);await sleep(50);send(a,{type:'move',x:second.x,z:second.z,rot:1});await wait(b,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.x===second.x&&p.z===second.z));send(a,{type:'gather',id:second.id});await wait(a,m=>m.type==='gathered'&&m.resourceId===second.id);send(a,{type:'craft',item:'plank'});await wait(a,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.plank===3&&p.wood===0));
  send(a,{type:'craft',item:'rope'});await wait(a,m=>m.type==='notice'&&m.message==='Недостаточно материалов');
  await wait(a,m=>m.type==='achievement'&&m.id==='gather1');await wait(a,m=>m.type==='achievement'&&m.id==='craft1');
- await stop();await start();
+ await stop();
+ const savePath=path.join(dir,'world-save.json'),saved=JSON.parse(fs.readFileSync(savePath,'utf8'));saved.players[a.key].plank=11;saved.players[a.key].fiber=6;saved.players[a.key].rope=2;saved.players[a.key].x=0;saved.players[a.key].z=8;saved.players[a.key].rot=0;saved.buildings.push({id:'test-bench',type:'workbench',x:3,z:8,rot:0});fs.writeFileSync(savePath,JSON.stringify(saved));await start();
  const again=await connect(a.key);const restored=await wait(again,m=>m.type==='welcome');
- assert.equal(restored.x,second.x);assert.equal(restored.z,second.z);
- await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.plank===3&&p.wood===0&&p.achievements.includes('craft1')&&p.achievements.includes('gather1')));
+ assert.equal(restored.x,0);assert.equal(restored.z,8);
+ await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.plank===11&&p.wood===0&&p.achievements.includes('craft1')&&p.achievements.includes('gather1')));
+ send(again,{type:'craft',item:'bed'});await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.bed===1&&p.plank===3));
+ send(again,{type:'place',item:'bed'});const placed=await wait(again,m=>m.type==='state'&&m.buildings?.some(b=>b.type==='bed'));const bed=placed.buildings.find(b=>b.type==='bed');
+ send(again,{type:'saveAtBed'});await wait(again,m=>m.type==='saved'&&m.bedId===bed.id);
+ await stop();const final=JSON.parse(fs.readFileSync(savePath,'utf8'));assert.equal(final.players[a.key].bedId,bed.id);assert.ok(final.players[a.key].achievements.includes('bed'));assert.ok(Number.isFinite(final.players[a.key].hunger));assert.ok(Number.isFinite(final.players[a.key].thirst));await start();const last=await connect(a.key);await wait(last,m=>m.type==='state'&&m.buildings?.some(b=>b.id===bed.id)&&m.players.some(p=>p.bedId===bed.id&&p.achievements.includes('bed')));
  }finally{for(const ws of sockets)ws.terminate();await stop();fs.rmSync(dir,{recursive:true,force:true});}
 });
