@@ -20,17 +20,24 @@ const server = http.createServer((req,res) => {
 const wss = new WebSocket.Server({server,maxPayload:4096});
 const players = new Map();
 const resources = new Map();
+const recipes={"rope":{"cost":{"fiber":3}},"plank":{"cost":{"wood":2}},"brick":{"cost":{"clay":2,"coal":1},"station":"furnace"},"ingot":{"cost":{"ore":2,"coal":1},"station":"furnace"},"workbench":{"cost":{"wood":10,"stone":5},"build":true},"furnace":{"cost":{"stone":12,"clay":6},"build":true},"campfire":{"cost":{"wood":5,"stone":4},"build":true},"chest":{"cost":{"plank":4,"rope":1},"station":"workbench","build":true},"wall":{"cost":{"plank":3},"station":"workbench","build":true},"floor":{"cost":{"plank":3},"station":"workbench","build":true},"roof":{"cost":{"plank":4,"fiber":2},"station":"workbench","build":true},"lamp":{"cost":{"ingot":2,"coal":1},"station":"workbench","build":true},"bandage":{"cost":{"fiber":3}},"pickaxe":{"cost":{"wood":2,"stone":4}},"ironPickaxe":{"cost":{"ingot":3,"wood":2},"station":"workbench"},"waterCollector":{"cost":{"plank":4,"rope":2,"ingot":1},"station":"workbench","build":true},"stoneWall":{"cost":{"brick":4},"station":"workbench","build":true},"compass":{"cost":{"ingot":2,"stone":1},"station":"workbench"}};
+const inventoryFields=["ore","coal","fiber","clay","rope","plank","brick","ingot","bandage","pickaxe","ironPickaxe","compass"];
+const buildings=new Map();
+const nearStation=(p,type)=>[...buildings.values()].some(b=>b.type===type&&Math.hypot(p.x-b.x,p.z-b.z)<5);
+
 const mobs = [];
 const safe=(x,z)=>Math.hypot(x,z-8)<22;
 for(let i=0;i<36;i++){const a=i*2.399963,r=32+(i*37%110),x=Math.cos(a)*r,z=Math.sin(a)*r; mobs.push({id:'mob-'+i,type:i%3===0?'boar':'wolf',x,z,homeX:x,homeZ:z,rot:a,mode:'roam',phase:a,nextHit:0});}
 const mobState=()=>mobs.map(({id,type,x,z,rot,mode})=>({id,type,x,z,rot,mode}));
 const saveFile=path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH||process.env.SAVE_DIR||path.join(__dirname,"data"),"players.json");
+const worldFile=path.join(path.dirname(saveFile),"buildings.json");
+try{for(const b of JSON.parse(fs.readFileSync(worldFile,"utf8")))if(b&&recipes[b.type]?.build&&Number.isFinite(b.x)&&Number.isFinite(b.z))buildings.set(b.id,b);}catch(e){if(e.code!=="ENOENT")console.error("World read:",e.message);}
 let saves={};
 try{saves=JSON.parse(fs.readFileSync(saveFile,"utf8"));}catch(e){if(e.code!=="ENOENT")console.error("Save read:",e.message);}
 const identities=new Map();
 function persist(){
-  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health};}
-  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(saveFile+".tmp",JSON.stringify(saves));fs.renameSync(saveFile+".tmp",saveFile);}catch(e){console.error("Save write:",e.message);}
+  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,...Object.fromEntries(inventoryFields.map(k=>[k,p[k]||0]))};}
+  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(saveFile+".tmp",JSON.stringify(saves));fs.renameSync(saveFile+".tmp",saveFile);fs.writeFileSync(worldFile+".tmp",JSON.stringify([...buildings.values()]));fs.renameSync(worldFile+".tmp",worldFile);}catch(e){console.error("Save write:",e.message);}
 }
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
@@ -40,13 +47,13 @@ function spawn(type){
   const item={id:randomUUID(),type,x:Math.cos(angle)*radius,z:Math.sin(angle)*radius};
   resources.set(item.id,item);
 }
-for(const type of ["wood","stone","berry"]) for(let i=0;i<100;i++) spawn(type);
+for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?100:70);i++) spawn(type);
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState()};}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
-  const p={id:randomUUID(),name:"Путник",x:Math.random()*4-2,z:8,rot:0,wood:0,stone:0,berries:0,health:100};
+  const p={id:randomUUID(),name:"Путник",x:Math.random()*4-2,z:8,rot:0,wood:0,stone:0,berries:0,health:100,...Object.fromEntries(inventoryFields.map(k=>[k,0]))};
   players.set(ws,p);
   let lastMove=0;
   ws.on("error",()=>ws.terminate());
@@ -75,10 +82,29 @@ wss.on("connection",ws=>{
       const item=resources.get(m.id);
       if(!item||Math.hypot(p.x-item.x,p.z-item.z)>3.6)return;
       resources.delete(item.id);
-      p[item.type==="berry"?"berries":item.type]++;
+      const field=item.type==="berry"?"berries":item.type;
+      p[field]+=(item.type==="ore"||item.type==="coal")?(p.ironPickaxe?3:p.pickaxe?2:1):1;
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()]});
       const timer=setTimeout(()=>{spawn(item.type);broadcast(snapshot());},30000);timer.unref();
     }
+    if(m.type==="craft"){
+      const recipe=typeof m.item==="string"&&Object.hasOwn(recipes,m.item)?recipes[m.item]:null;
+      if(!recipe)return;
+      if(recipe.station&&!nearStation(p,recipe.station)){send(ws,{type:"notice",message:"Подойди к нужной станции"});return;}
+      if(Object.entries(recipe.cost).some(([k,n])=>(p[k]||0)<n)){send(ws,{type:"notice",message:"Недостаточно ресурсов"});return;}
+      let b=null;
+      if(recipe.build){
+        if(buildings.size>=500){send(ws,{type:"notice",message:"Достигнут лимит построек"});return;}
+        const x=p.x+Math.sin(p.rot)*2.8,z=p.z+Math.cos(p.rot)*2.8;
+        if(Math.hypot(x,z)>150||[...buildings.values()].some(o=>Math.hypot(o.x-x,o.z-z)<1.6)){send(ws,{type:"notice",message:"Выбери свободное место"});return;}
+        b={id:randomUUID(),type:m.item,x,z,rot:p.rot};
+      }
+      for(const [k,n] of Object.entries(recipe.cost))p[k]-=n;
+      if(b){buildings.set(b.id,b);broadcast(snapshot());}else{p[m.item]=(p[m.item]||0)+1;send(ws,snapshot());}
+      persist();send(ws,{type:"notice",message:"Готово!"});
+    }
+    if(m.type==="useBandage"&&p.bandage>0&&p.health<100){p.bandage--;p.health=Math.min(100,p.health+35);send(ws,snapshot());}
+    if(m.type==="collectWater"&&nearStation(p,"waterCollector"))send(ws,{type:"water"});
     if(m.type==="consumeBerry"&&p.berries>0){p.berries--;p.health=Math.min(100,p.health+12);send(ws,snapshot());}
   });
   ws.on("close",()=>{persist();identities.delete(ws);players.delete(ws);broadcast(snapshot());});
