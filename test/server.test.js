@@ -25,7 +25,8 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  const state=await wait(a,m=>m.type==='state'&&m.resources?.length===540);
  assert.ok(state.resources.some(r=>Math.hypot(r.x,r.z)>100));
  assert.equal(state.mobs.length,36);assert.equal(state.mobs.filter(m=>m.type==='wolf').length,24);assert.equal(state.mobs.filter(m=>m.type==='boar').length,12);
- assert.equal(Object.keys(state.recipes).length,15);assert.equal(Object.keys(state.achievementDefs).length,15);await wait(a,m=>m.type==='achievement'&&m.id==='arrival');await wait(a,m=>m.type==='achievement'&&m.id==='team');
+ assert.equal(Object.keys(state.recipes).length,16);assert.equal(Object.keys(state.achievementDefs).length,16);await wait(a,m=>m.type==='achievement'&&m.id==='arrival');await wait(a,m=>m.type==='achievement'&&m.id==='team');
+ send(a,{type:'saveAtBed'});await wait(a,m=>m.type==='notice'&&m.message==='Подойди к кровати');
  send(a,{type:'craft',item:'ingot'});await wait(a,m=>m.type==='notice'&&m.message==='Подойди к нужной станции');
  const item=state.resources.find(r=>r.type==='wood'&&Math.hypot(r.x,r.z)>100);send(a,{type:'move',x:item.x,z:item.z,rot:1});
  await wait(b,m=>m.type==='state'&&m.players.some(p=>p.id===welcome.id&&p.x===item.x&&p.z===item.z));
