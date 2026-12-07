@@ -67,10 +67,17 @@ ACH.expedition=['Следопыт экспедиции','Завершить дв
 const puzzleNodes=goal=>[{x:goal.x-6,z:goal.z},{x:goal.x+3,z:goal.z-5},{x:goal.x+3,z:goal.z+5}];
 const storyState=()=>({...story,seals:[...story.seals],sites:SEALS,arena:ARENA,nodes:NODES,objective:MISSIONS[story.mission]||null,total:MISSIONS.length,puzzleNodes:MISSIONS[story.mission]?.puzzle?puzzleNodes(MISSIONS[story.mission]):[]});
 const near=(p,o,r=3.8)=>Math.hypot(p.x-o.x,p.z-o.z)<=r;
+const SIDE_SITES=[{"id":"side-0","type":"camp","name":"Забытый лагерь","x":24,"z":48,"rot":0,"rarity":"common"},{"id":"side-1","type":"camp","name":"Лагерь картографов","x":-42,"z":-24,"rot":1.7,"rarity":"common"},{"id":"side-2","type":"camp","name":"Лагерь геологов","x":49,"z":-51,"rot":3.4,"rarity":"common"},{"id":"side-3","type":"camp","name":"Покинутый лагерь","x":-106,"z":91,"rot":5.1,"rarity":"common"},{"id":"side-4","type":"wreck","name":"Обломки шхуны","x":-48,"z":137,"rot":0.5199999999999996,"rarity":"rare"},{"id":"side-5","type":"wreck","name":"Разбитая баржа","x":139,"z":-46,"rot":2.2199999999999998,"rarity":"rare"},{"id":"side-6","type":"wreck","name":"Старый корабль","x":-139,"z":-40,"rot":3.919999999999999,"rarity":"rare"},{"id":"side-7","type":"ruin","name":"Храм леса","x":5,"z":-70,"rot":5.62,"rarity":"rare"},{"id":"side-8","type":"ruin","name":"Разрушенная башня","x":83,"z":88,"rot":1.0399999999999991,"rarity":"rare"},{"id":"side-9","type":"ruin","name":"Каменный двор","x":-75,"z":12,"rot":2.7399999999999984,"rarity":"rare"},{"id":"side-10","type":"ruin","name":"Святилище рун","x":66,"z":-113,"rot":4.4399999999999995,"rarity":"rare"},{"id":"side-11","type":"cabin","name":"Хижина рыбака","x":115,"z":16,"rot":6.139999999999999,"rarity":"common"},{"id":"side-12","type":"cabin","name":"Дом исследователя","x":-15,"z":-44,"rot":1.5599999999999978,"rarity":"common"},{"id":"side-13","type":"cabin","name":"Лесная хижина","x":55,"z":79,"rot":3.259999999999997,"rarity":"common"},{"id":"side-14","type":"cabin","name":"Старая сторожка","x":-91,"z":-5,"rot":4.96,"rarity":"common"},{"id":"side-15","type":"cache","name":"Тайник путешественника","x":21,"z":92,"rot":0.379999999999999,"rarity":"uncommon"},{"id":"side-16","type":"cache","name":"Зарытый сундук","x":-51,"z":66,"rot":2.0799999999999983,"rarity":"uncommon"},{"id":"side-17","type":"cache","name":"Склад припасов","x":96,"z":-10,"rot":3.7799999999999976,"rarity":"uncommon"},{"id":"side-18","type":"cache","name":"Кристальный тайник","x":-35,"z":-130,"rot":5.479999999999997,"rarity":"uncommon"},{"id":"side-19","type":"cache","name":"Тайник у скал","x":8,"z":147,"rot":0.8999999999999959,"rarity":"uncommon"}];
+const LOOT_TABLES={"camp":[["wood",4,8],["fiber",3,6],["berries",2,4],["bandage",1,2]],"wreck":[["plank",4,8],["rope",2,4],["ingot",1,3],["coal",3,6]],"ruin":[["brick",3,6],["crystal",2,4],["ironPlate",1,2],["stone",4,8]],"cabin":[["plank",3,6],["berries",2,5],["bandage",1,2],["rope",1,3]],"cache":[["coal",2,5],["ore",2,4],["crystal",1,3],["fiber",2,5]]};
+const openedCaches=new Set();
+try{const stored=JSON.parse(fs.readFileSync(combinedFile,'utf8')).openedCaches;if(Array.isArray(stored))for(const id of stored)if(SIDE_SITES.some(s=>s.id===id))openedCaches.add(id);}catch{}
+ACH.treasure=['Первая находка','Обыскать тайник в необязательной локации'];
+ACH.explorerLoot=['Остров полон тайн','Обыскать 10 необязательных тайников'];
+const sideState=()=>SIDE_SITES.map(s=>({...s,opened:openedCaches.has(s.id)}));
 const identities=new Map();
 function persist(){
   for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,xp:p.xp,totalXP:p.totalXP,enchants:p.enchants,visited:p.visited,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
-  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()],story:{version:3,seals:story.seals,phase:story.phase,mission:story.mission,delivered:story.delivered,puzzleStep:story.puzzleStep}}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
+  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()],openedCaches:[...openedCaches],story:{version:3,seals:story.seals,phase:story.phase,mission:story.mission,delivered:story.delivered,puzzleStep:story.puzzleStep}}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
 }
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
@@ -83,7 +90,7 @@ function spawn(type){
 for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?100:60);i++) spawn(type);
 for(let i=0;i<35;i++)spawn('crystal');
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,story:storyState()};}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,sideSites:sideState(),enchantDefs:ENCHANTS,altars:ALTARS,tierMissions:TIER_MISSIONS,tierCrystals:TIER_CRYSTALS,story:storyState()};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
@@ -102,7 +109,7 @@ wss.on("connection",ws=>{
       identities.set(ws,key);
       if(Object.hasOwn(saves,key))Object.assign(p,saves[key]);
       for(const k of ITEMS)p[k]=Number.isSafeInteger(p[k])&&p[k]>=0?p[k]:0;
-      p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,...p.progress};
+      p.achievements=Array.isArray(p.achievements)?p.achievements.filter(id=>Object.hasOwn(ACH,id)):[];p.progress={gather:0,craft:0,build:0,loot:0,...p.progress};
       p.hunger=Number.isFinite(p.hunger)?Math.max(0,Math.min(100,p.hunger)):100;p.thirst=Number.isFinite(p.thirst)?Math.max(0,Math.min(100,p.thirst)):100;
       p.xp=Number.isSafeInteger(p.xp)&&p.xp>=0?p.xp:0;p.totalXP=Number.isSafeInteger(p.totalXP)&&p.totalXP>=p.xp?p.totalXP:p.xp;p.level=Math.min(50,1+Math.floor(p.totalXP/250));p.enchants=Object.fromEntries(Object.keys(ENCHANTS).map(k=>[k,Math.max(0,Math.min(3,Number.isInteger(p.enchants?.[k])?p.enchants[k]:0))]));p.visited=Array.isArray(p.visited)?p.visited:[];
       p.health=Number.isFinite(p.health)&&p.health>0?Math.min(100,p.health):100;
@@ -174,6 +181,15 @@ wss.on("connection",ws=>{
         }
         return;
       }
+    }
+    if(m.type==='loot'){
+      const site=SIDE_SITES.find(s=>s.id===m.item);
+      if(!site||!near(p,site,3.5)){send(ws,{type:'notice',message:'Подойди к сундуку'});return;}
+      if(openedCaches.has(site.id)){send(ws,{type:'notice',message:'Этот тайник уже пуст'});return;}
+      const rewards={};for(const [key,min,max] of LOOT_TABLES[site.type])rewards[key]=min+Math.floor(Math.random()*(max-min+1));
+      openedCaches.add(site.id);for(const [key,n] of Object.entries(rewards))p[key]+=n;
+      p.progress.loot++;awardXP(p,site.rarity==='rare'?120:60);unlock(ws,p,'treasure');if(p.progress.loot>=10)unlock(ws,p,'explorerLoot');
+      persist();send(ws,{type:'lootFound',name:site.name,rewards,xp:site.rarity==='rare'?120:60});broadcast(snapshot());
     }
     if(m.type==='enchant'){
       if(typeof m.item!=='string'||!Object.hasOwn(ENCHANTS,m.item))return;
