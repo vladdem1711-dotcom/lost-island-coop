@@ -2,6 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { randomUUID } = require("crypto");
+const {makeResourceLayout}=require("./resource-layout");
 const WebSocket = require("ws");
 const port = process.env.PORT || 3000;
 const WORLD_RADIUS=780;
@@ -137,14 +138,22 @@ function persist(){
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
 
-function spawn(type,realm='island'){
-  const angle=Math.random()*Math.PI*2, radius=type==='crystal'?100+Math.sqrt(Math.random())*635:Math.random()<0.12?8+Math.random()*85:100+Math.sqrt(Math.random())*650;
-  const rr=realm==='island'?radius:10+Math.sqrt(Math.random())*(REALMS[realm].radius-26);const item={id:randomUUID(),type,realm,x:Math.cos(angle)*rr,z:Math.sin(angle)*rr};
-  resources.set(item.id,item);return item;
+// Resource slots are shared across all types and remain reserved while a node is regenerating.
+const resourceLayouts=new Map();
+function blockedByBuilding(p,realm){return [...buildings.values()].some(b=>realmOf(b)===realm&&Math.hypot(p.x-b.x,p.z-b.z)<5);}
+function addResourceAt(type,realm,p){const item={id:randomUUID(),type,realm,x:p.x,z:p.z,slot:p.slot};resources.set(item.id,item);return item;}
+for(const realm of Object.keys(REALMS)){
+ const camp=realmCamp(realm),starters=[camp,...(realm==='island'?[SHIPWRECK]:[])];
+ const exclusions=[{...camp,radius:camp.radius+6},...(realm==='island'?[{...SHIPWRECK,radius:18}]:[]),...PORTALS.filter(p=>realmOf(p)===realm).map(p=>({...p,radius:10})),...MISSIONS.filter(p=>realmOf(p)===realm).map(p=>({...p,radius:8})),...[...buildings.values()].filter(b=>realmOf(b)===realm).map(b=>({...b,radius:5}))];
+ const layout=makeResourceLayout(realm,exclusions,starters);
+ const reserved=new Set(layout.placements.map(p=>p.slot));resourceLayouts.set(realm,{slots:layout.slots,reserved});
+ for(const p of layout.placements)addResourceAt(p.type,realm,p);
+ console.log('Resource layout',realm,layout.placements.length,'nodes');
 }
-for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?600:360);i++) spawn(type);
-for(let i=0;i<200;i++)spawn('crystal');
-for(const [realm,special,plant] of [['cave','deepCrystal','glowMushroom'],['guardian','starDust','starFlower']]){for(let i=0;i<95;i++)spawn(special,realm);for(let i=0;i<35;i++)spawn(plant,realm);for(const type of ['wood','stone','berry','fiber'])for(let i=0;i<35;i++)spawn(type,realm);}
+function respawnResource(item){const realm=realmOf(item),layout=resourceLayouts.get(realm);let p=item;
+ if(blockedByBuilding(p,realm)){p=layout.slots.find(s=>!layout.reserved.has(s.slot)&&!blockedByBuilding(s,realm));if(!p){const retry=setTimeout(()=>respawnResource(item),30000);retry.unref();return;}layout.reserved.delete(item.slot);layout.reserved.add(p.slot);}
+ const r=addResourceAt(item.type,realm,p);broadcast({type:'resourceAdded',resource:r},realm);
+}
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
 const unlockedRealm=realm=>realm==='island'||story.phase==='complete'||story.mission>=(realm==='cave'?48:58);
 const gateAccess=(p,type)=>{const gate=PORTAL_TYPES[type];return !!gate&&unlockedRealm(gate.realm)&&(gate.realm==='island'||p.visitedRealms?.includes(gate.realm));};
@@ -193,7 +202,7 @@ wss.on("connection",ws=>{
       p[field]+=(item.type==='ore'&&p.ironPickaxe?2:1)+(Math.random()<rank(p,'fortune')*.15?1:0);if(item.type==='deepCrystal'&&Math.random()<rank(p,'echo')*.15)p[field]++;if(item.type==='glowMushroom')p.glowSeed++;if(item.type==='starFlower')p.starSeed++;awardXP(p,2);if(['berry','fiber'].includes(item.type)&&Math.random()<.3){const keys=Object.keys(CROPS).filter(k=>!CROPS[k].realm||CROPS[k].realm===p.realm),seed=keys[Math.floor(Math.random()*keys.length)];p[seed]++;send(ws,{type:'notice',message:'Найдены семена: '+CROPS[seed].name});}
       p.progress.gather++;unlock(ws,p,'gather1');if(p.progress.gather>=50)unlock(ws,p,'gather50');if(item.type==='ore')unlock(ws,p,'ore');
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()].filter(q=>sameRealm(p,q))},realmOf(p));
-      const timer=setTimeout(()=>{const r=spawn(item.type,realmOf(item));broadcast({type:'resourceAdded',resource:r},realmOf(item));},30000);timer.unref();
+      const timer=setTimeout(()=>respawnResource(item),30000);timer.unref();
     }
     if(m.type==='renameGate'){
       const b=buildings.get(m.item);if(!b||!Object.hasOwn(PORTAL_TYPES,b.type)||!near(p,b,4.8)||typeof m.name!=='string')return;
