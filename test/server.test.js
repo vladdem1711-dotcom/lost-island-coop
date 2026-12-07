@@ -20,10 +20,10 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  try{
  await start();const html=await (await fetch(url)).text();assert.match(html,/LOST ISLAND/);for(const id of ['actionBar','navResume','navCraft','navStory','navRunes','navAchievements','navHelp','contextPrompt','craftSearch','craftFilter','helpPanel','startMessage'])assert.ok(html.includes('id="'+id+'"'),'Missing interface element: '+id);const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,'Duplicate interface IDs');assert.equal((await fetch(url+'/three.module.js')).status,200);const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];const syntax=spawnSync(process.execPath,['--input-type=module','--check'],{input:script,encoding:'utf8'});assert.equal(syntax.status,0,syntax.stderr);
  const a=await connect(),b=await connect(),c=await connect(),d=await connect();
- const welcome=await wait(a,m=>m.type==='welcome');await wait(a,m=>m.type==='state'&&m.players.length===4);
+ const welcome=await wait(a,m=>m.type==='welcome');for(const player of [a,b,c,d]){const w=await wait(player,m=>m.type==='welcome');assert.equal(w.fresh,true);assert.ok(Math.hypot(w.x-18,w.z-132)>=4.99&&Math.hypot(w.x-18,w.z-132)<=8.01);assert.ok(Math.hypot(w.x,w.z-8)>22);}await wait(a,m=>m.type==='state'&&m.players.length===4);
  const extra=await connect();await wait(extra,m=>m.type==='full');
  const state=await wait(a,m=>m.type==='state'&&m.resources?.length===575);
- assert.ok(state.resources.some(r=>Math.hypot(r.x,r.z)>100));
+ assert.ok(state.resources.some(r=>Math.hypot(r.x,r.z)>100));assert.equal(state.safeCamp.x,0);assert.equal(state.safeCamp.z,8);assert.equal(state.safeCamp.radius,22);assert.equal(state.shipwreck.x,18);assert.equal(state.shipwreck.z,132);assert.ok(html.includes('id="campDistance"'));
  assert.equal(state.mobs.length,36);assert.equal(state.mobs.filter(m=>m.type==='wolf').length,24);assert.equal(state.mobs.filter(m=>m.type==='boar').length,12);
  assert.equal(Object.keys(state.recipes).length,16);assert.equal(state.sideSites.length,20);assert.equal(new Set(state.sideSites.map(s=>s.type)).size,5);assert.equal(Object.keys(state.enchantDefs).length,6);assert.equal(state.resources.filter(r=>r.type==='crystal').length,35);assert.equal(Object.keys(state.achievementDefs).length,22);await wait(a,m=>m.type==='achievement'&&m.id==='arrival');await wait(a,m=>m.type==='achievement'&&m.id==='team');
  send(a,{type:'saveAtBed'});await wait(a,m=>m.type==='notice'&&m.message==='Подойди к кровати');
@@ -41,7 +41,7 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  await stop();
  const savePath=path.join(dir,'world-save.json'),saved=JSON.parse(fs.readFileSync(savePath,'utf8'));saved.players[a.key].plank=11;saved.players[a.key].fiber=6;saved.players[a.key].rope=2;saved.players[a.key].x=0;saved.players[a.key].z=8;saved.players[a.key].rot=0;saved.buildings.push({id:'test-bench',type:'workbench',x:3,z:8,rot:0});fs.writeFileSync(savePath,JSON.stringify(saved));await start();
  const again=await connect(a.key);const restored=await wait(again,m=>m.type==='welcome');
- assert.equal(restored.x,0);assert.equal(restored.z,8);
+ assert.equal(restored.x,0);assert.equal(restored.z,8);assert.equal(restored.fresh,false);
  await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.plank===11&&p.wood===0&&p.achievements.includes('craft1')&&p.achievements.includes('gather1')));
  send(again,{type:'craft',item:'bed'});await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.bed===1&&p.plank===3));
  send(again,{type:'place',item:'bed'});const placed=await wait(again,m=>m.type==='state'&&m.buildings?.some(b=>b.type==='bed'));const bed=placed.buildings.find(b=>b.type==='bed');
