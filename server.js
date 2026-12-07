@@ -4,6 +4,7 @@ const path = require("path");
 const { randomUUID } = require("crypto");
 const WebSocket = require("ws");
 const port = process.env.PORT || 3000;
+const WORLD_RADIUS=156;
 const server = http.createServer((req,res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
   console.log("HTTP",req.method,pathname);
@@ -31,11 +32,11 @@ setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
 
 function spawn(type){
-  const angle=Math.random()*Math.PI*2, radius=5+Math.random()*31;
+  const angle=Math.random()*Math.PI*2, radius=Math.random()<0.25?5+Math.random()*30:35+Math.sqrt(Math.random())*115;
   const item={id:randomUUID(),type,x:Math.cos(angle)*radius,z:Math.sin(angle)*radius};
   resources.set(item.id,item);
 }
-for(const type of ["wood","stone","berry"]) for(let i=0;i<20;i++) spawn(type);
+for(const type of ["wood","stone","berry"]) for(let i=0;i<100;i++) spawn(type);
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
 function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()]};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
@@ -62,7 +63,7 @@ wss.on("connection",ws=>{
     if(m.type==="requestState")send(ws,snapshot());
     if(m.type==="move"&&[m.x,m.z,m.rot].every(Number.isFinite)){
       const now=Date.now();if(now-lastMove<30)return;lastMove=now;
-      const radius=Math.hypot(m.x,m.z),scale=radius>39?39/radius:1;
+      const radius=Math.hypot(m.x,m.z),scale=radius>WORLD_RADIUS?WORLD_RADIUS/radius:1;
       p.x=m.x*scale;p.z=m.z*scale;p.rot=m.rot;
     }
     if(m.type==="gather"){
@@ -71,11 +72,11 @@ wss.on("connection",ws=>{
       resources.delete(item.id);
       p[item.type==="berry"?"berries":item.type]++;
       broadcast({type:"gathered",resourceId:item.id,playerId:p.id,players:[...players.values()]});
-      const timer=setTimeout(()=>spawn(item.type),30000);timer.unref();
+      const timer=setTimeout(()=>{spawn(item.type);broadcast(snapshot());},30000);timer.unref();
     }
     if(m.type==="consumeBerry"&&p.berries>0){p.berries--;send(ws,snapshot());}
   });
   ws.on("close",()=>{persist();identities.delete(ws);players.delete(ws);broadcast(snapshot());});
 });
-setInterval(()=>broadcast(snapshot()),100);
+setInterval(()=>broadcast({type:"state",players:[...players.values()]}),100);
 server.listen(port,"0.0.0.0",()=>console.log("LOST ISLAND CO-OP listening on "+port));
