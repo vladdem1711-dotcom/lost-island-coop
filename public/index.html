@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LOST ISLAND CO-OP · 0.6.1</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LOST ISLAND CO-OP · 0.7</title>
 <style>
 *{box-sizing:border-box}body{margin:0;overflow:hidden;background:#102c38;color:#fff;font-family:Inter,system-ui,Arial}canvas{display:block;outline:none}
 #hud,#status,#hint{position:fixed;z-index:4;background:#092331d9;border:1px solid #ffffff2e;backdrop-filter:blur(12px);box-shadow:0 8px 30px #00131e55}
@@ -29,45 +29,83 @@ button{border:0;border-radius:12px;background:linear-gradient(135deg,#a8edb7,#6b
 <button id="join">Войти в мир</button><p class="small">Для игры через интернет все игроки должны использовать один публичный адрес сервера. Лучше играть с клавиатурой и мышью.</p></div></div>
 <script type="module">
 import * as THREE from '/three.module.js';
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc8d4);scene.fog=new THREE.FogExp2(0x9bc8d4,.0065);
-const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,450);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc8d4);scene.fog=new THREE.FogExp2(0x9bc8d4,.0033);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,900);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xdaf4ff,0x53614a,1.45));const fillLight=new THREE.DirectionalLight(0xb8d9ff,.65);fillLight.position.set(28,18,-30);scene.add(fillLight);
-const sun=new THREE.DirectionalLight(0xffe2b8,2.8);sun.position.set(-32,52,24);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.bias=-.00025;scene.add(sun);
+const sun=new THREE.DirectionalLight(0xffe2b8,2.8);sun.position.set(-32,52,24);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;sun.shadow.bias=-.00025;scene.add(sun);scene.add(sun.target);
 const mat=(c,rough=1,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
-// Procedural ground texture: subtle mottling keeps the island from looking like a flat green plane.
-function groundTexture(){const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d');ctx.fillStyle='#668f50';ctx.fillRect(0,0,512,512);for(let i=0;i<15000;i++){const x=Math.random()*512,y=Math.random()*512,r=Math.random()*3+.4;ctx.fillStyle=Math.random()>.5?'rgba(184,190,111,.10)':'rgba(24,67,39,.09)';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(5,5);t.colorSpace=THREE.SRGBColorSpace;return t}
-const groundMat=new THREE.MeshStandardMaterial({color:0xffffff,map:groundTexture(),roughness:1});
-const ocean=new THREE.Mesh(new THREE.PlaneGeometry(600,600,1,1),new THREE.MeshStandardMaterial({color:0x247f9d,roughness:.22,metalness:.18,transparent:false}));ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.6;scene.add(ocean);
-// Height-shaped island terrain with softly rolling hills
-const terrainGeo=new THREE.PlaneGeometry(84,84,100,100);terrainGeo.rotateX(-Math.PI/2);
-const pos=terrainGeo.attributes.position;
-for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),r=Math.hypot(x,z),edge=Math.max(0,Math.min(1,(41-r)/5));let h=.35+Math.sin(x*.19)*.32+Math.cos(z*.16)*.28+Math.sin((x+z)*.11)*.22;h+=Math.max(0,1-r/43)*1.4;pos.setY(i,h*edge-.15);}
-terrainGeo.computeVertexNormals();const terrain=new THREE.Mesh(terrainGeo,groundMat);terrain.receiveShadow=true;scene.add(terrain);
-// Wide sandy rim
-const sandGeo=new THREE.RingGeometry(37.2,43,160);sandGeo.rotateX(-Math.PI/2);const sand=new THREE.Mesh(sandGeo,mat(0xd7bd83));sand.position.y=-.02;sand.receiveShadow=true;scene.add(sand);
-// distant cloud puffs
-const cloudMat=new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.72,roughness:1});
-for(let i=0;i<13;i++){const g=new THREE.Group();for(let j=0;j<5;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(rand(1.5,2.8),12,9),cloudMat);puff.position.set(j*1.5,rand(-.4,.5),rand(-.5,.5));g.add(puff)}g.position.set(rand(-75,75),rand(19,30),rand(-75,75));scene.add(g)}
-function rand(a,b){return a+worldRandom()*(b-a)} function worldRandom(){worldRandom.seed=((worldRandom.seed??123456)*1664525+1013904223)>>>0;return worldRandom.seed/4294967296}
-// More varied tropical vegetation
-const bark=mat(0x68442f),leaf=[0x236444,0x2f8050,0x45945a,0x1d573e].map(c=>mat(c));
-function makeTree(x,z,s,kind=0){const g=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.34*s,2.6*s,9),bark);trunk.position.y=1.3*s;trunk.castShadow=true;g.add(trunk);
- if(kind===0){for(let k=0;k<3;k++){const crown=new THREE.Mesh(new THREE.ConeGeometry((1.35-k*.18)*s,2.2*s,9),leaf[(k+Math.floor(rand(0,3)))%4]);crown.position.y=(2.4+k*.68)*s;crown.castShadow=true;g.add(crown)}}
- else {const crown=new THREE.Mesh(new THREE.SphereGeometry(1.35*s,10,8),leaf[Math.floor(rand(0,4))]);crown.position.y=3*s;crown.scale.y=.78;crown.castShadow=true;g.add(crown);for(let k=0;k<4;k++){const branch=new THREE.Mesh(new THREE.SphereGeometry(.75*s,8,6),leaf[Math.floor(rand(0,4))]);branch.position.set(rand(-.8,.8)*s,2.5*s,rand(-.8,.8)*s);branch.castShadow=true;g.add(branch)}}
- g.position.set(x,Math.max(0,terrainHeight(x,z))-.1,z);scene.add(g);return g}
-function terrainHeight(x,z){return .35+Math.sin(x*.19)*.32+Math.cos(z*.16)*.28+Math.sin((x+z)*.11)*.22+Math.max(0,1-Math.hypot(x,z)/43)*1.4}
-for(let i=0;i<104;i++){const a=rand(0,6.28),r=rand(9,36),x=Math.cos(a)*r,z=Math.sin(a)*r;makeTree(x,z,rand(.72,1.62),worldRandom()<.32?1:0)}
-// Fern-like ground plants
-const fernMat=mat(0x3b8b4b);for(let i=0;i<110;i++){const a=rand(0,6.28),r=rand(5,38),x=Math.cos(a)*r,z=Math.sin(a)*r;const g=new THREE.Group();for(let k=0;k<5;k++){const leafMesh=new THREE.Mesh(new THREE.ConeGeometry(.13,.9,5),fernMat);leafMesh.position.set(Math.cos(k*1.25)*.25,.38,Math.sin(k*1.25)*.25);leafMesh.rotation.z=-.35;g.add(leafMesh)}g.position.set(x,terrainHeight(x,z),z);scene.add(g)}
-// Rocks and scattered beach debris
-const rockMat=mat(0x7d8988,.94);for(let i=0;i<36;i++){const a=rand(0,6.28),r=rand(7,39),x=Math.cos(a)*r,z=Math.sin(a)*r,m=new THREE.Mesh(new THREE.DodecahedronGeometry(rand(.35,.95),1),rockMat);m.position.set(x,terrainHeight(x,z)+.25,z);m.rotation.set(rand(0,1),rand(0,3),rand(0,1));m.scale.y=rand(.6,1.25);m.castShadow=true;m.receiveShadow=true;scene.add(m)}
-// Driftwood, low bushes and beach details
-const bushMat=[mat(0x2e6d3d),mat(0x397b45),mat(0x4b8849)];for(let i=0;i<72;i++){const a=rand(0,6.28),r=rand(7,37),x=Math.cos(a)*r,z=Math.sin(a)*r,b=new THREE.Group();for(let j=0;j<4;j++){const leaf=new THREE.Mesh(new THREE.SphereGeometry(rand(.28,.52),9,7),bushMat[j%3]);leaf.position.set(rand(-.35,.35),rand(.2,.48),rand(-.35,.35));leaf.scale.y=.72;leaf.castShadow=true;b.add(leaf)}b.position.set(x,terrainHeight(x,z),z);scene.add(b)}
-// Beach camp with tent-like shelter and fire ring
-const camp=new THREE.Group(),wood=mat(0x8a6040),roofMat=mat(0x584538),stoneMat=mat(0x969b91);
-const cabin=new THREE.Mesh(new THREE.BoxGeometry(4.4,2.1,3.4),wood);cabin.position.y=1.3;cabin.castShadow=true;camp.add(cabin);
-const roof=new THREE.Mesh(new THREE.ConeGeometry(3.5,2,4),roofMat);roof.position.y=3.35;roof.rotation.y=Math.PI/4;roof.castShadow=true;camp.add(roof);camp.position.set(10,terrainHeight(10,-9),-9);scene.add(camp);
+// Expanded world, consistent terrain and efficient instanced scenery.
+const WORLD_RADIUS=156, LAND_RADIUS=165;
+function worldRandom(){worldRandom.seed=((worldRandom.seed??123456)*1664525+1013904223)>>>0;return worldRandom.seed/4294967296}
+function rand(a,b){return a+worldRandom()*(b-a)}
+const smooth=(a,b,v)=>{const t=THREE.MathUtils.clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
+function terrainHeight(x,z){
+ const r=Math.hypot(x,z),a=Math.atan2(z,x);
+ const shore=162+3*Math.sin(a*5)+2*Math.cos(a*9);
+ const edge=1-smooth(shore-14,shore+4,r);
+ const hill=(cx,cz,w,h)=>h*Math.exp(-((x-cx)**2+(z-cz)**2)/(w*w));
+ const h=1.1+Math.sin(x*.065)*.85+Math.cos(z*.075)*.65+Math.sin((x+z)*.13)*.42+Math.cos((x-z)*.24)*.13
+ +hill(-62,-75,38,20)+hill(72,52,40,13)+hill(45,-70,30,7)+hill(-90,65,35,7);
+ return -2.1+(h+2.1)*edge;
+}
+function groundTexture(){
+ const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d');ctx.fillStyle='#b4b2a0';ctx.fillRect(0,0,512,512);
+ for(let i=0;i<24000;i++){const x=rand(0,512),y=rand(0,512);ctx.fillStyle=i%2?'rgba(245,237,207,.12)':'rgba(44,38,27,.11)';ctx.fillRect(x,y,rand(1,5),rand(1,4))}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(48,48);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
+}
+const terrainGeo=new THREE.PlaneGeometry(350,350,280,280);terrainGeo.rotateX(-Math.PI/2);
+const pos=terrainGeo.attributes.position,colors=[],c=new THREE.Color(),sandC=new THREE.Color(0xdac394),grassC=new THREE.Color(0x66854a),forestC=new THREE.Color(0x365e38),stoneC=new THREE.Color(0x85847b);
+for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),h=terrainHeight(x,z),r=Math.hypot(x,z);pos.setY(i,h);c.copy(grassC).lerp(forestC,.5+.4*Math.sin(x*.04)*Math.cos(z*.06));c.lerp(stoneC,smooth(8,18,h));c.lerp(sandC,Math.max(smooth(139,161,r),1-smooth(-.1,.8,h)));colors.push(c.r,c.g,c.b)}
+terrainGeo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));terrainGeo.computeVertexNormals();
+const terrain=new THREE.Mesh(terrainGeo,new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture(),roughness:.98}));terrain.receiveShadow=true;scene.add(terrain);
+const ocean=new THREE.Mesh(new THREE.PlaneGeometry(1300,1300,1,1),new THREE.ShaderMaterial({uniforms:{time:{value:0}},vertexShader:`varying vec3 vWorld;void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`uniform float time;varying vec3 vWorld;void main(){vec2 p=vWorld.xz;float r=length(p);float wave=sin(p.x*.23+p.y*.31+time*1.4)+.6*sin(p.x*.72-p.y*.43-time*1.8)+.25*sin(p.y*1.9+p.x*.4+time);vec3 col=mix(vec3(.045,.29,.39),vec3(.12,.58,.57),1.-smoothstep(161.,206.,r));float foam=(1.-smoothstep(1.,6.,abs(r-163.-3.*sin(atan(p.y,p.x)*5.)-2.*cos(atan(p.y,p.x)*9.)+wave)))*.5;col+=wave*.025+foam*vec3(.48,.55,.48);gl_FragColor=vec4(col,1.);}`}));
+ocean.rotation.x=-Math.PI/2;ocean.position.y=-1.15;scene.add(ocean);
+const bark=mat(0x68442f),wood=mat(0x946b43),stoneMat=mat(0x94968d);
+const batches=new Map(),dummy=new THREE.Object3D(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0);
+function addInstance(key,geo,material,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0,color=null,shadow=true){
+ let b=batches.get(key);if(!b){b={geo,material,matrices:[],colors:[],shadow};batches.set(key,b)}
+ dummy.position.set(x,y,z);dummy.rotation.set(rx,ry,rz);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();b.matrices.push(dummy.matrix.clone());b.colors.push(color);
+}
+const trunkGeo=new THREE.CylinderGeometry(.63,1,1,9),leafGeo=new THREE.IcosahedronGeometry(1,1),coneGeo=new THREE.ConeGeometry(1,1,9),rockGeo=new THREE.DodecahedronGeometry(1,1),bladeGeo=new THREE.ConeGeometry(1,1,4),whiteMat=mat(0xffffff);
+function scatter(min,max){const a=rand(0,Math.PI*2),r=Math.sqrt(rand(min*min,max*max));return [Math.cos(a)*r,Math.sin(a)*r]}
+for(let i=0;i<1250;i++){
+ const [x,z]=scatter(13,149),h=terrainHeight(x,z),s=rand(.75,1.6);if(h<.3||Math.hypot(x-10,z+9)<11)continue;
+ const palm=Math.hypot(x,z)>119,conifer=h>7;
+ const height=(palm?5.7:4.3)*s;
+ addInstance('trunks',trunkGeo,bark,x,h+height/2,z,.27*s,height,.27*s,0,rand(0,6.28),palm?.09:0);
+ if(palm){for(let k=0;k<8;k++){const a=k*Math.PI/4;addInstance('palmLeaves',leafGeo,whiteMat,x+Math.cos(a)*1.22*s,h+height+.12*s,z+Math.sin(a)*1.22*s,1.75*s,.14*s,.39*s,.12,-a,.18,new THREE.Color(0x43804a).multiplyScalar(rand(.75,1.2)));}}
+ else if(conifer){for(let k=0;k<4;k++)addInstance('pine',coneGeo,whiteMat,x,h+height*.55+k*.75*s,z,(1.55-k*.25)*s,2.5*s,(1.55-k*.25)*s,0,rand(0,6.28),0,new THREE.Color(0x315d3b).multiplyScalar(rand(.8,1.15)));}
+ else{for(let k=0;k<5;k++){const a=k*2.4,dx=Math.cos(a)*.8*s,dz=Math.sin(a)*.8*s;addInstance('crowns',leafGeo,whiteMat,x+dx,h+height+rand(-.65,.55)*s,z+dz,rand(.9,1.55)*s,rand(.7,1.3)*s,rand(.9,1.55)*s,0,rand(0,6.28),0,new THREE.Color(0x397749).multiplyScalar(rand(.7,1.2)));}}
+}
+for(let i=0;i<950;i++){const [x,z]=scatter(8,153),h=terrainHeight(x,z);if(h<-.4)continue;const s=rand(.18,1.25)*(h>8?1.7:1);
+ addInstance('rocks',rockGeo,whiteMat,x,h+s*.38,z,s,rand(.5,1.2)*s,s*rand(.7,1.3),rand(0,1),rand(0,6.28),rand(0,1),new THREE.Color(0x93958b).multiplyScalar(rand(.65,1.25)));
+}
+for(let i=0;i<5200;i++){const [x,z]=scatter(4,146),h=terrainHeight(x,z);if(h<.3||h>14)continue;const s=rand(.35,1.05);
+ addInstance('grass',bladeGeo,whiteMat,x,h+s*.25,z,.09*s,s*.66,.09*s,.2,rand(0,6.28),rand(-.35,.35),new THREE.Color(0x638d3f).multiplyScalar(rand(.7,1.25)),false);
+ if(i%17===0)addInstance('flowers',leafGeo,whiteMat,x,h+.27,z,.09,.07,.09,0,0,0,new THREE.Color(i%2?0xffdb87:0xe9b6de),false);
+}
+for(let i=0;i<550;i++){const [x,z]=scatter(12,146),h=terrainHeight(x,z);if(h<.5)continue;for(let k=0;k<3;k++)addInstance('shrubs',leafGeo,whiteMat,x+rand(-.35,.35),h+.35,z+rand(-.35,.35),rand(.4,.75),rand(.32,.6),rand(.4,.75),0,rand(0,6.28),0,new THREE.Color(0x437b41).multiplyScalar(rand(.75,1.2)));}
+for(const b of batches.values()){
+ const mesh=new THREE.InstancedMesh(b.geo,b.material,b.matrices.length);for(let i=0;i<b.matrices.length;i++){mesh.setMatrixAt(i,b.matrices[i]);if(b.colors[i])mesh.setColorAt(i,b.colors[i])}mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.castShadow=b.shadow;mesh.receiveShadow=true;mesh.computeBoundingSphere();scene.add(mesh);
+}
+// Hand-detailed landmarks: timber huts, stone ruin and lookout platform.
+function detail(parent,geo,m,x,y,z,rx=0,ry=0,rz=0){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+const roofMat=mat(0x514438),trim=mat(0x4b3626),dark=mat(0x162b2d),glass=mat(0x76a4af,.25);
+function cabinAt(x,z,rot=0){
+ const g=new THREE.Group();g.position.set(x,terrainHeight(x,z),z);g.rotation.y=rot;scene.add(g);
+ detail(g,new THREE.BoxGeometry(4.9,.35,4.1),trim,0,.2,0);
+ for(let j=0;j<9;j++){const y=.48+j*.25;for(const side of [-1,1]){detail(g,new THREE.CylinderGeometry(.14,.14,4,10),wood,side*2.2,y,0,Math.PI/2);detail(g,new THREE.CylinderGeometry(.14,.14,4.6,10),wood,0,y,side*1.9,0,0,Math.PI/2);}}
+ for(const side of [-1,1])detail(g,new THREE.BoxGeometry(2.9,.18,4.8),roofMat,side*1.21,3.45,0,0,0,-side*.61);
+ detail(g,new THREE.BoxGeometry(.95,1.85,.08),trim,.6,1.18,1.99);detail(g,new THREE.SphereGeometry(.055,8,8),stoneMat,.94,1.15,2.05);
+ for(const x of [-1.2,1.4]){detail(g,new THREE.BoxGeometry(.92,.82,.12),trim,x,1.65,-1.99);detail(g,new THREE.BoxGeometry(.72,.62,.13),glass,x,1.65,-2.03);}
+ for(let j=0;j<4;j++)detail(g,new THREE.BoxGeometry(1.55,.14,.29),wood,.6,.1+j*.1,3.1-j*.24);
+}
+cabinAt(10,-9);cabinAt(95,20,1);cabinAt(-89,69,-.7);
+const ruin=new THREE.Group();ruin.position.set(-65,terrainHeight(-65,-78),-78);scene.add(ruin);
+for(let side=0;side<4;side++){const a=side*Math.PI/2;for(let j=0;j<8;j++)for(let k=0;k<3+(j%3);k++){const u=(j-3.5)*.7;detail(ruin,new THREE.BoxGeometry(.68,.45,.7),stoneMat,Math.cos(a)*u+Math.sin(a)*3,k*.46+.23,Math.sin(a)*u-Math.cos(a)*3,0,-a+rand(-.03,.03));}}
+const cloudMat=new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.72});
+for(let i=0;i<22;i++){const g=new THREE.Group();for(let j=0;j<5;j++){const o=new THREE.Mesh(new THREE.SphereGeometry(rand(3,6),12,8),cloudMat);o.position.set(j*3,rand(-1,1),rand(-1,1));g.add(o)}g.position.set(rand(-250,250),rand(48,75),rand(-250,250));scene.add(g)}
 // Player models
 const playerColors=[0x28658a,0x9a563e,0x6555a2,0x4f8154];
 function avatar(color){
@@ -80,6 +118,10 @@ function avatar(color){
  const armL=new THREE.Group(),armR=new THREE.Group();for(const [arm,x] of [[armL,-.49],[armR,.49]]){arm.position.set(x,1.55,0);const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.115,.42,4,8),shirt);upper.position.y=-.23;upper.castShadow=true;arm.add(upper);const hand=new THREE.Mesh(new THREE.SphereGeometry(.12,10,8),skin);hand.position.y=-.53;arm.add(hand);g.add(arm)}
  const legs=[];for(const x of [-.19,.19]){const leg=new THREE.Group();leg.position.set(x,.72,0);const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.42,4,8),pants);thigh.position.y=-.2;thigh.castShadow=true;leg.add(thigh);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.23,.16,.38),boot);shoe.position.set(0,-.48,.07);shoe.castShadow=true;leg.add(shoe);g.add(leg);legs.push(leg)}
  const belt=new THREE.Mesh(new THREE.BoxGeometry(.72,.12,.43),strap);belt.position.y=.86;g.add(belt);
+ const seam=mat(0x9a9b8e),packMat=mat(0x927a54);
+ for(const x of [-.19,.19]){const buckle=new THREE.Mesh(new THREE.BoxGeometry(.06,.13,.05),seam);buckle.position.set(x,1.35,.35);g.add(buckle);const shoulder=new THREE.Mesh(new THREE.BoxGeometry(.095,.6,.09),strap);shoulder.position.set(x,1.46,.32);g.add(shoulder);}
+ const flap=new THREE.Mesh(new THREE.BoxGeometry(.51,.18,.28),packMat);flap.position.set(0,1.52,-.39);g.add(flap);
+ for(const x of [-.095,.095]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,8,8),mat(0x322c27));eye.position.set(x,2.05,.264);g.add(eye);}
  g.userData={legs,armL,armR,torso};return g;
 }
 let myId=null,ws=null,others={},resourceMeshes={},resources=[],myName='Путник',myPos=new THREE.Vector3(0,terrainHeight(0,8),8),yaw=0,pitch=.22,locked=false;const myAvatar=avatar(playerColors[0]);scene.add(myAvatar);
@@ -91,14 +133,14 @@ function addResource(r){if(resourceMeshes[r.id])return;const isWood=r.type==='wo
  if(isBerry){m=new THREE.Group();const bush=new THREE.Mesh(new THREE.IcosahedronGeometry(.52,1),mat(0x397b45));bush.position.y=.38;bush.castShadow=true;m.add(bush);for(let k=0;k<7;k++){const berry=new THREE.Mesh(new THREE.SphereGeometry(.095,10,8),mat(0xb52f48,.55));const a=k*2.4;berry.position.set(Math.cos(a)*.42,.35+(k%3)*.16,Math.sin(a)*.42);berry.castShadow=true;m.add(berry)}}
  else m=isWood?new THREE.Group():new THREE.Mesh(new THREE.DodecahedronGeometry(.48,1),mat(0x9da8a7));if(isWood){const log=new THREE.Mesh(new THREE.CylinderGeometry(.18,.2,.9,8),bark);log.rotation.z=Math.PI/2;log.castShadow=true;m.add(log)}m.position.set(r.x,terrainHeight(r.x,r.z)+.5,r.z);m.castShadow=true;scene.add(m);resourceMeshes[r.id]=m}
 function removeResource(id){if(resourceMeshes[id]){scene.remove(resourceMeshes[id]);delete resourceMeshes[id]}resources=resources.filter(r=>r.id!==id);updateStats()}
-function applyState(d){resources=d.resources||resources;const active=new Set(resources.map(r=>r.id));for(const id of Object.keys(resourceMeshes)){if(!active.has(id)){scene.remove(resourceMeshes[id]);delete resourceMeshes[id]}}resources.forEach(addResource);const seen=new Set();for(const p of d.players||[]){seen.add(p.id);if(p.id===myId){myWood=p.wood;myStone=p.stone;myBerries=p.berries||0;continue}if(!others[p.id]){const mesh=avatar(playerColors[(Object.keys(others).length+1)%4]);scene.add(mesh);others[p.id]={mesh,target:new THREE.Vector3(p.x,terrainHeight(p.x,p.z),p.z),phase:Math.random()*6.28}}others[p.id].target.set(p.x,terrainHeight(p.x,p.z),p.z);others[p.id].mesh.rotation.y=p.rot||0}for(const id of Object.keys(others))if(!seen.has(id)){scene.remove(others[id].mesh);delete others[id]}updateStats()}
+function applyState(d){if(d.resources){resources=d.resources;const active=new Set(resources.map(r=>r.id));for(const id of Object.keys(resourceMeshes)){if(!active.has(id)){scene.remove(resourceMeshes[id]);delete resourceMeshes[id]}}resources.forEach(addResource);}const seen=new Set();for(const p of d.players||[]){seen.add(p.id);if(p.id===myId){myWood=p.wood;myStone=p.stone;myBerries=p.berries||0;continue}if(!others[p.id]){const mesh=avatar(playerColors[(Object.keys(others).length+1)%4]);scene.add(mesh);others[p.id]={mesh,target:new THREE.Vector3(p.x,terrainHeight(p.x,p.z),p.z),phase:Math.random()*6.28}}others[p.id].target.set(p.x,terrainHeight(p.x,p.z),p.z);others[p.id].mesh.rotation.y=p.rot||0}for(const id of Object.keys(others))if(!seen.has(id)){scene.remove(others[id].mesh);delete others[id]}updateStats()}
 function updateSurvivalUI(){
  const hb=document.getElementById('hungerBar'),tb=document.getElementById('thirstBar'),sb=document.getElementById('staminaBar');
  if(hb)hb.style.width=hunger+'%';if(tb)tb.style.width=thirst+'%';if(sb)sb.style.width=stamina+'%';
  const label=document.getElementById('clockLabel');if(label)label.textContent=worldTime%1<.25||worldTime%1>.8?'День':'Сумерки';
 }
 function eatBerries(){if(myBerries<1){note('Нет ягод. Найди кусты с красными ягодами');return}if(hunger>88){note('Ты пока не голоден');return}if(!ws||ws.readyState!==1){note('Сначала подключись к серверу');return}ws.send(JSON.stringify({type:'consumeBerry'}));hunger=Math.min(100,hunger+28);updateSurvivalUI();note('Ты съел ягоды. Голод уменьшился')}
-function drinkWater(){if(Math.hypot(myPos.x,myPos.z)<34){note('Подойди ближе к морю, чтобы набрать воды');return}if(thirst>88){note('Ты не хочешь пить');return}thirst=100;updateSurvivalUI();note('Ты утолил жажду')}
+function drinkWater(){if(Math.hypot(myPos.x,myPos.z)<145){note('Подойди ближе к морю, чтобы набрать воды');return}if(thirst>88){note('Ты не хочешь пить');return}thirst=100;updateSurvivalUI();note('Ты утолил жажду')}
 let saveKey;try{saveKey=localStorage.getItem('lost-island-save-key');if(!saveKey){saveKey=crypto.randomUUID();localStorage.setItem('lost-island-save-key',saveKey)}}catch{saveKey=crypto.randomUUID()}
 function connect(){if(ws&&ws.readyState<2)return;let address=document.getElementById('serverUrl').value.trim();if(!address)address=(location.protocol==='https:'?'wss://':'ws://')+location.host;if(address.startsWith('http://'))address='ws://'+address.slice(7);if(address.startsWith('https://'))address='wss://'+address.slice(8);try{ws=new WebSocket(address)}catch(e){note('Неверный адрес сервера');return}ws.onopen=()=>{status.textContent='● Подключено';status.style.color='#a8edb7';ws.send(JSON.stringify({type:'join',name:myName,key:saveKey}))};ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return;}if(m.type==='full'){note(m.message);document.getElementById('start').style.display='grid';return}if(m.type==='welcome'){myId=m.id;if(Number.isFinite(m.x)&&Number.isFinite(m.z)){myPos.set(m.x,terrainHeight(m.x,m.z),m.z);myAvatar.position.copy(myPos)}note('Добро пожаловать на остров, '+myName);ws.send(JSON.stringify({type:'requestState'}))}if(m.type==='state')applyState(m);if(m.type==='gathered'){removeResource(m.resourceId);if(m.players)applyState({players:m.players,resources});note(m.playerId+' собрал ресурс')}if(m.type==='left'){applyState(m.state);note(m.id+' покинул остров')}};ws.onerror=()=>note('Не удалось подключиться. Проверь адрес сервера.');ws.onclose=()=>{myId=null;for(const id of Object.keys(others)){scene.remove(others[id].mesh);delete others[id]}for(const id of Object.keys(resourceMeshes)){scene.remove(resourceMeshes[id]);delete resourceMeshes[id]}resources=[];document.getElementById('start').style.display='grid';status.textContent='● Нет соединения';status.style.color='#ffb3a7';note('Соединение закрыто')}}
 document.getElementById('join').onclick=()=>{myName=(document.getElementById('playerName').value.trim()||'Путник').slice(0,18);document.getElementById('start').style.display='none';connect();renderer.domElement.requestPointerLock?.()};
@@ -107,8 +149,8 @@ document.addEventListener('mousemove',e=>{if(locked){yaw-=e.movementX*.0024;pitc
 document.addEventListener('keydown',e=>{keys[e.code]=true;if(!myId||e.repeat)return;if(e.code==='KeyE')gather();if(e.code==='KeyQ')eatBerries();if(e.code==='KeyR')drinkWater()});document.addEventListener('keyup',e=>keys[e.code]=false);
 function gather(){if(!ws||ws.readyState!==1)return;let best=null,dmin=3.2;for(const r of resources){const d=Math.hypot(myPos.x-r.x,myPos.z-r.z);if(d<dmin){dmin=d;best=r}}if(best)ws.send(JSON.stringify({type:'gather',id:best.id}));else note('Подойди ближе к ресурсу')}
 const clock=new THREE.Clock();
-function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),f=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),rgt=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),move=new THREE.Vector3();if(keys.KeyW||keys.ArrowUp)move.add(f);if(keys.KeyS||keys.ArrowDown)move.sub(f);if(keys.KeyD||keys.ArrowRight)move.add(rgt);if(keys.KeyA||keys.ArrowLeft)move.sub(rgt);if(!move.lengthSq())stamina=Math.min(100,stamina+13*dt);if(myId&&move.lengthSq()){move.normalize();const sprinting=keys.ShiftLeft&&stamina>1;const speed=sprinting?8.2:5.2;myPos.addScaledVector(move,speed*dt);if(sprinting)stamina=Math.max(0,stamina-22*dt);else stamina=Math.min(100,stamina+13*dt);myAvatar.rotation.y=Math.atan2(move.x,move.z)}const d=Math.hypot(myPos.x,myPos.z);if(d>39){myPos.x*=39/d;myPos.z*=39/d}myPos.y=terrainHeight(myPos.x,myPos.z);myAvatar.position.copy(myPos);sendTimer+=dt;if(sendTimer>.05&&ws?.readyState===1&&myId){ws.send(JSON.stringify({type:'move',x:myPos.x,z:myPos.z,rot:myAvatar.rotation.y}));sendTimer=0}for(const p of Object.values(others)){p.mesh.position.lerp(p.target,1-Math.pow(.001,dt));p.phase+=dt*5;const walking=p.mesh.position.distanceTo(p.target)>.035;p.mesh.userData.legs[0].rotation.x=walking?Math.sin(p.phase)*.48:0;p.mesh.userData.legs[1].rotation.x=walking?-Math.sin(p.phase)*.48:0;p.mesh.userData.armL.rotation.x=walking?-Math.sin(p.phase)*.28:0;p.mesh.userData.armR.rotation.x=walking?Math.sin(p.phase)*.28:0;}survivalTick+=dt;if(survivalTick>=8){survivalTick=0;hunger=Math.max(0,hunger-.65);thirst=Math.max(0,thirst-1.05);updateSurvivalUI();if(hunger<15||thirst<15)note('Нужно поесть или попить!')}
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04),f=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),rgt=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),move=new THREE.Vector3();if(keys.KeyW||keys.ArrowUp)move.add(f);if(keys.KeyS||keys.ArrowDown)move.sub(f);if(keys.KeyD||keys.ArrowRight)move.add(rgt);if(keys.KeyA||keys.ArrowLeft)move.sub(rgt);if(!move.lengthSq())stamina=Math.min(100,stamina+13*dt);if(myId&&move.lengthSq()){move.normalize();const sprinting=keys.ShiftLeft&&stamina>1;const speed=sprinting?8.2:5.2;myPos.addScaledVector(move,speed*dt);if(sprinting)stamina=Math.max(0,stamina-22*dt);else stamina=Math.min(100,stamina+13*dt);myAvatar.rotation.y=Math.atan2(move.x,move.z)}const d=Math.hypot(myPos.x,myPos.z);if(d>WORLD_RADIUS){myPos.x*=WORLD_RADIUS/d;myPos.z*=WORLD_RADIUS/d}myPos.y=terrainHeight(myPos.x,myPos.z);myAvatar.position.copy(myPos);sendTimer+=dt;if(sendTimer>.05&&ws?.readyState===1&&myId){ws.send(JSON.stringify({type:'move',x:myPos.x,z:myPos.z,rot:myAvatar.rotation.y}));sendTimer=0}for(const p of Object.values(others)){p.mesh.position.lerp(p.target,1-Math.pow(.001,dt));p.phase+=dt*5;const walking=p.mesh.position.distanceTo(p.target)>.035;p.mesh.userData.legs[0].rotation.x=walking?Math.sin(p.phase)*.48:0;p.mesh.userData.legs[1].rotation.x=walking?-Math.sin(p.phase)*.48:0;p.mesh.userData.armL.rotation.x=walking?-Math.sin(p.phase)*.28:0;p.mesh.userData.armR.rotation.x=walking?Math.sin(p.phase)*.28:0;}survivalTick+=dt;if(survivalTick>=8){survivalTick=0;hunger=Math.max(0,hunger-.65);thirst=Math.max(0,thirst-1.05);updateSurvivalUI();if(hunger<15||thirst<15)note('Нужно поесть или попить!')}
  worldTime=(worldTime+(myId?dt:0)/420)%1;const daylight=Math.max(.12,Math.sin(worldTime*Math.PI*2-Math.PI/2)*.5+.5);sun.intensity=.35+daylight*2.45;fillLight.intensity=.18+daylight*.52;scene.background.setRGB(.025+daylight*.58,.055+daylight*.68,.09+daylight*.72);scene.fog.color.copy(scene.background);updateSurvivalUI();
- const moving=move.lengthSq()>0;myAvatar.userData.legs[0].rotation.x=moving?Math.sin(performance.now()*.012)*.52:0;myAvatar.userData.legs[1].rotation.x=moving?-Math.sin(performance.now()*.012)*.52:0;myAvatar.userData.armL.rotation.x=moving?-Math.sin(performance.now()*.012)*.32:0;myAvatar.userData.armR.rotation.x=moving?Math.sin(performance.now()*.012)*.32:0;const target=new THREE.Vector3(myPos.x,myPos.y+1.55,myPos.z),offset=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch)*7,2.5+pitch*2,Math.cos(yaw)*Math.cos(pitch)*7);camera.position.lerp(target.clone().add(offset),1-Math.pow(.001,dt));camera.lookAt(target);camera.fov=keys.ShiftLeft?57:60;camera.updateProjectionMatrix();ocean.position.y=-1.6+Math.sin(performance.now()*.0005)*.07;renderer.render(scene,camera)}
+ sun.position.set(myPos.x-32, myPos.y+52, myPos.z+24);sun.target.position.copy(myPos);sun.target.updateMatrixWorld();const moving=move.lengthSq()>0;myAvatar.userData.legs[0].rotation.x=moving?Math.sin(performance.now()*.012)*.52:0;myAvatar.userData.legs[1].rotation.x=moving?-Math.sin(performance.now()*.012)*.52:0;myAvatar.userData.armL.rotation.x=moving?-Math.sin(performance.now()*.012)*.32:0;myAvatar.userData.armR.rotation.x=moving?Math.sin(performance.now()*.012)*.32:0;const target=new THREE.Vector3(myPos.x,myPos.y+1.55,myPos.z),offset=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch)*7,2.5+pitch*2,Math.cos(yaw)*Math.cos(pitch)*7);camera.position.lerp(target.clone().add(offset),1-Math.pow(.001,dt));camera.lookAt(target);camera.fov=keys.ShiftLeft?57:60;camera.updateProjectionMatrix();ocean.material.uniforms.time.value=performance.now()*.001;renderer.render(scene,camera)}
 animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script></body></html>
