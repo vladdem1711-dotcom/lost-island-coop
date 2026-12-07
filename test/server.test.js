@@ -7,7 +7,7 @@ const path=require('node:path');
 const {randomUUID}=require('node:crypto');
 const WS=require('ws');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-test('HTTP, four clients, capacity, movement, gathering and restart persistence',{timeout:30000},async()=>{
+test('HTTP, four clients, capacity, movement, gathering and restart persistence',{timeout:90000},async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'island-'));
  const port=18000+Math.floor(Math.random()*10000);
  const url='http://127.0.0.1:'+port;
@@ -45,14 +45,14 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  send(again,{type:'craft',item:'bed'});await wait(again,m=>m.type==='state'&&m.players.some(p=>p.id===restored.id&&p.bed===1&&p.plank===3));
  send(again,{type:'place',item:'bed'});const placed=await wait(again,m=>m.type==='state'&&m.buildings?.some(b=>b.type==='bed'));const bed=placed.buildings.find(b=>b.type==='bed');
  send(again,{type:'saveAtBed'});await wait(again,m=>m.type==='saved'&&m.bedId===bed.id);
- await stop();const final=JSON.parse(fs.readFileSync(savePath,'utf8'));assert.equal(final.players[a.key].bedId,bed.id);assert.ok(final.players[a.key].achievements.includes('bed'));assert.ok(Number.isFinite(final.players[a.key].hunger));assert.ok(Number.isFinite(final.players[a.key].thirst));for(const k of ['wood','stone','fiber','clay','coal','ore','plank','rope','brick','ingot','ironPlate','bandage'])final.players[a.key][k]=200;fs.writeFileSync(savePath,JSON.stringify(final));await start();const last=await connect(a.key);await wait(last,m=>m.type==='state'&&m.buildings?.some(b=>b.id===bed.id)&&m.players.some(p=>p.bedId===bed.id&&p.achievements.includes('bed')));
+ await stop();const final=JSON.parse(fs.readFileSync(savePath,'utf8'));assert.equal(final.players[a.key].bedId,bed.id);assert.ok(final.players[a.key].achievements.includes('bed'));assert.ok(Number.isFinite(final.players[a.key].hunger));assert.ok(Number.isFinite(final.players[a.key].thirst));for(const k of ['wood','stone','fiber','clay','coal','ore','plank','rope','brick','ingot','ironPlate','bandage','torch','campfire','bed'])final.players[a.key][k]=200;fs.writeFileSync(savePath,JSON.stringify(final));await start();const last=await connect(a.key);await wait(last,m=>m.type==='state'&&m.buildings?.some(b=>b.id===bed.id)&&m.players.some(p=>p.bedId===bed.id&&p.achievements.includes('bed')));
  const initial=await wait(last,m=>m.type==='state'&&m.story?.phase==='locked');
  async function visit(o){await sleep(60);const at=last.messages.length;send(last,{type:'move',x:o.x,z:o.z,rot:0});await wait(last,m=>last.messages.indexOf(m)>=at&&m.type==='state'&&m.players.some(p=>p.id===last.messages.find(x=>x.type==='welcome').id&&p.x===o.x&&p.z===o.z));}
- assert.equal(initial.story.total,24);send(last,{type:'storyInteract'});await wait(last,m=>m.type==='notice'&&m.message==='Следуй к отмеченной цели задания');
- for(let i=0;i<24;i++){const q=await wait(last,m=>m.type==='state'&&m.story?.mission===i&&m.story.objective);await visit(q.story.objective);send(last,{type:'storyInteract'});await wait(last,m=>m.type==='state'&&m.story?.mission===i+1);}
+ assert.equal(initial.story.total,48);send(last,{type:'storyInteract'});await wait(last,m=>m.type==='notice'&&m.message==='Следуй к отмеченной цели задания');
+ for(let i=0;i<48;i++){const q=await wait(last,m=>m.type==='state'&&m.story?.mission===i&&m.story.objective);await visit(q.story.objective);send(last,{type:'storyInteract'});if(q.story.objective.puzzle){await wait(last,m=>m.type==='notice'&&m.message==='Материалы готовы. Настрой кристаллы по подсказке.');for(let k=0;k<q.story.objective.puzzle.length;k++){await visit(q.story.puzzleNodes[q.story.objective.puzzle[k]]);send(last,{type:'storyInteract'});if(k+1<q.story.objective.puzzle.length)await wait(last,m=>m.type==='state'&&m.story?.mission===i&&m.story.puzzleStep===k+1);}}await wait(last,m=>m.type==='state'&&m.story?.mission===i+1);}
  await wait(last,m=>m.type==='achievement'&&m.id==='expedition');
  await visit(initial.story.arena);send(last,{type:'storyInteract'});
  for(let round=1;round<=3;round++){const trial=await wait(last,m=>m.type==='state'&&m.story?.phase==='trial'&&m.story.round===round&&m.story.step===0);for(let step=0;step<3;step++){await visit(trial.story.nodes[trial.story.sequence[step]]);send(last,{type:'storyInteract'});if(step<2)await wait(last,m=>m.type==='state'&&m.story?.round===round&&m.story.step===step+1);}}
- await wait(last,m=>m.type==='storyComplete');await wait(last,m=>m.type==='achievement'&&m.id==='guardian');await stop();const finished=JSON.parse(fs.readFileSync(savePath,'utf8'));assert.equal(finished.story.phase,'complete');assert.equal(finished.story.mission,24);assert.equal(finished.story.seals.length,3);
+ await wait(last,m=>m.type==='storyComplete');await wait(last,m=>m.type==='achievement'&&m.id==='guardian');await stop();const finished=JSON.parse(fs.readFileSync(savePath,'utf8'));assert.equal(finished.story.phase,'complete');assert.equal(finished.story.mission,48);assert.equal(finished.story.seals.length,3);
  }finally{for(const ws of sockets)ws.terminate();await stop();fs.rmSync(dir,{recursive:true,force:true});}
 });
