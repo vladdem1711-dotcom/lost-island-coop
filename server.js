@@ -21,10 +21,12 @@ const wss = new WebSocket.Server({server,maxPayload:4096});
 const players = new Map();
 const resources = new Map();
 const RECIPES={"plank":{"cost":{"wood":2},"qty":3},"rope":{"cost":{"fiber":3}},"brick":{"cost":{"clay":2,"coal":1},"station":"furnace","qty":2},"workbench":{"cost":{"wood":8,"stone":4}},"furnace":{"cost":{"stone":12,"clay":6},"station":"workbench"},"ingot":{"cost":{"ore":2,"coal":1},"station":"furnace"},"pickaxe":{"cost":{"wood":3,"stone":4},"station":"workbench"},"ironPickaxe":{"cost":{"ingot":3,"plank":2},"station":"workbench"},"campfire":{"cost":{"wood":4,"stone":4}},"bandage":{"cost":{"fiber":4}},"wall":{"cost":{"plank":5,"rope":1},"station":"workbench"},"floor":{"cost":{"plank":4},"station":"workbench"},"chest":{"cost":{"plank":6,"ingot":1},"station":"workbench"},"torch":{"cost":{"wood":2,"coal":1}},"ironPlate":{"cost":{"ingot":2},"station":"workbench"}};
+RECIPES.bed={cost:{plank:8,fiber:6,rope:2},station:'workbench'};
 const ITEMS=['wood','stone','berries','ore','coal','clay','fiber',...Object.keys(RECIPES)];
 const ACH={"arrival":["Первый шаг","Войти в мир"],"gather1":["Первые находки","Собрать первый ресурс"],"gather50":["Запасливый","Собрать 50 ресурсов"],"craft1":["Мастер на все руки","Создать первый предмет"],"craft25":["Ремесленник","Создать 25 предметов"],"bench":["Начало цивилизации","Разместить верстак"],"furnace":["Эра огня","Разместить печку"],"iron":["Железный век","Выплавить первый слиток"],"builder":["Архитектор","Разместить 10 объектов"],"explore":["За горизонтом","Добраться до окраины острова"],"ruins":["Тайны прошлого","Посетить каменные руины"],"team":["Не один","Войти в мир вместе с другим игроком"],"ore":["Подземные богатства","Добыть железную руду"],"pickaxe":["Прочный инструмент","Создать железную кирку"],"camp":["Дом на острове","Разместить костёр"]};
+ACH.bed=['Свой уголок','Сохранить прогресс у кровати'];
 function unlock(ws,p,id){if(p.achievements.includes(id))return;p.achievements.push(id);send(ws,{type:'achievement',id,title:ACH[id][0],description:ACH[id][1]});}
-const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest','torch']);
+const PLACEABLE=new Set(['workbench','furnace','campfire','wall','floor','chest','torch','bed']);
 const buildings=new Map();
 const nearStation=(p,type)=>[...buildings.values()].some(b=>b.type===type&&Math.hypot(p.x-b.x,p.z-b.z)<5);
 const mobs = [];
@@ -38,8 +40,8 @@ const buildingFile=path.join(path.dirname(saveFile),'buildings.json');
 try{for(const b of JSON.parse(fs.readFileSync(buildingFile,'utf8')))if(PLACEABLE.has(b.type))buildings.set(b.id,b);}catch(e){if(e.code!=='ENOENT')console.error('Building load:',e.message);}
 const identities=new Map();
 function persist(){
-  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,achievements:p.achievements,progress:p.progress,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
-  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(saveFile+".tmp",JSON.stringify(saves));fs.renameSync(saveFile+".tmp",saveFile);fs.writeFileSync(buildingFile+".tmp",JSON.stringify([...buildings.values()]));fs.renameSync(buildingFile+".tmp",buildingFile);}catch(e){console.error("Save write:",e.message);}
+  for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
+  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(saveFile+".tmp",JSON.stringify(saves));fs.renameSync(saveFile+".tmp",saveFile);fs.writeFileSync(buildingFile+".tmp",JSON.stringify([...buildings.values()]));fs.renameSync(buildingFile+".tmp",buildingFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
 }
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
@@ -106,6 +108,15 @@ wss.on("connection",ws=>{
       if(Math.hypot(x,z)>153||[...buildings.values()].some(b=>Math.hypot(x-b.x,z-b.z)<1.5)){send(ws,{type:'notice',message:'Здесь нельзя разместить предмет'});return;}
       const b={id:randomUUID(),type:m.item,x,z,rot:p.rot};buildings.set(b.id,b);p[m.item]--;p.progress.build++;if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcast(snapshot());
     }
+    if(m.type==='saveAtBed'){
+      const bed=[...buildings.values()].filter(b=>b.type==='bed'&&Math.hypot(p.x-b.x,p.z-b.z)<=3.5).sort((a,b)=>Math.hypot(p.x-a.x,p.z-a.z)-Math.hypot(p.x-b.x,p.z-b.z))[0];
+      if(!bed){send(ws,{type:'notice',message:'Подойди к кровати'});return;}
+      const previous=p.bedId,previousTime=p.lastManualSave;p.bedId=bed.id;p.lastManualSave=Date.now();
+      const newly=!p.achievements.includes('bed');if(newly)p.achievements.push('bed');
+      if(!persist()){p.bedId=previous;p.lastManualSave=previousTime;if(newly)p.achievements=p.achievements.filter(id=>id!=='bed');send(ws,{type:'notice',message:'Ошибка записи сохранения'});return;}
+      if(newly)send(ws,{type:'achievement',id:'bed',title:ACH.bed[0],description:ACH.bed[1]});
+      send(ws,{type:'saved',at:p.lastManualSave,bedId:bed.id});send(ws,snapshot());
+    }
     if(m.type==='useBandage'&&p.bandage>0&&p.health<100){p.bandage--;p.health=Math.min(100,p.health+35);send(ws,snapshot());}
     if(m.type==="consumeBerry"&&p.berries>0){p.berries--;p.health=Math.min(100,p.health+12);send(ws,snapshot());}
   });
@@ -115,7 +126,7 @@ let lastTick=Date.now();const protectedUntil=new Map();
 setInterval(()=>{
  const now=Date.now(),dt=Math.min(.2,(now-lastTick)/1000);lastTick=now;
  const active=[...players.entries()].filter(([ws])=>identities.has(ws));
- for(const [ws,p] of active){if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);if(p.health<=0){p.health=100;p.x=0;p.z=8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}}
+ for(const [ws,p] of active){if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);if(p.health<=0){p.health=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:0;p.z=bed?.type==='bed'?bed.z:8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}}
  for(const m of mobs){
   let target=null,dist=Infinity;
   for(const [ws,p] of active){if(safe(p.x,p.z)||(protectedUntil.get(p.id)||0)>now)continue;const d=Math.hypot(p.x-m.x,p.z-m.z);if(d<dist){dist=d;target=p;}}
