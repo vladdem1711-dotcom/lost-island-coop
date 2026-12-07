@@ -1,8 +1,8 @@
 {
   "name": "lost-island-coop",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "Four-player cooperative 3D survival prototype",
+  "description": "Four-player 3D island survival co-op prototype with hunger, thirst, stamina and day-night cycle",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
