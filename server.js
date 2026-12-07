@@ -40,10 +40,19 @@ const buildingFile=path.join(path.dirname(saveFile),'buildings.json');
 try{for(const b of JSON.parse(fs.readFileSync(buildingFile,'utf8')))if(PLACEABLE.has(b.type))buildings.set(b.id,b);}catch(e){if(e.code!=='ENOENT')console.error('Building load:',e.message);}
 const combinedFile=path.join(path.dirname(saveFile),'world-save.json');
 try{const data=JSON.parse(fs.readFileSync(combinedFile,'utf8'));if(data.players&&Array.isArray(data.buildings)){saves=data.players;buildings.clear();for(const b of data.buildings)if(PLACEABLE.has(b.type))buildings.set(b.id,b);}}catch(e){if(e.code!=='ENOENT')console.error('World save read:',e.message);}
+// Shared story: three island seals, then the ancient guardian's trials.
+const SEALS=[{id:'forest',name:'Печать леса',x:-89,z:69},{id:'coast',name:'Печать моря',x:95,z:20},{id:'peak',name:'Печать горы',x:-62,z:-75}];
+const ARENA={x:-65,z:-78};
+const NODES=[{x:-71,z:-78},{x:-62,z:-83},{x:-62,z:-73}];
+const story={seals:[],phase:'locked',round:0,step:0,sequence:[0,1,2],deadline:0};
+try{const old=JSON.parse(fs.readFileSync(combinedFile,'utf8')).story;if(old){story.seals=SEALS.filter(s=>old.seals?.includes(s.id)).map(s=>s.id);story.phase=old.phase==='complete'?'complete':story.seals.length===3?'ready':'locked';}}catch{}
+ACH.guardian=['Хранитель острова','Завершить испытание древнего хранителя'];
+const storyState=()=>({...story,seals:[...story.seals],sites:SEALS,arena:ARENA,nodes:NODES});
+const near=(p,o,r=3.8)=>Math.hypot(p.x-o.x,p.z-o.z)<=r;
 const identities=new Map();
 function persist(){
   for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
-  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()]}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
+  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()],story:{seals:story.seals,phase:story.phase}}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
 }
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
@@ -55,7 +64,7 @@ function spawn(type){
 }
 for(const type of ["wood","stone","berry","ore","coal","fiber","clay"]) for(let i=0;i<(type==="wood"||type==="stone"||type==="berry"?100:60);i++) spawn(type);
 function send(ws,data){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
-function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH};}
+function snapshot(){return {type:"state",players:[...players.values()],resources:[...resources.values()],mobs:mobState(),buildings:[...buildings.values()],recipes:RECIPES,achievementDefs:ACH,story:storyState()};}
 function broadcast(data){for(const ws of players.keys())send(ws,data);}
 wss.on("connection",ws=>{
   if(players.size>=4){send(ws,{type:"full",message:"Сервер заполнен"});ws.close();return;}
@@ -111,6 +120,30 @@ wss.on("connection",ws=>{
       if(Math.hypot(x,z)>153||[...buildings.values()].some(b=>Math.hypot(x-b.x,z-b.z)<1.5)){send(ws,{type:'notice',message:'Здесь нельзя разместить предмет'});return;}
       const b={id:randomUUID(),type:m.item,x,z,rot:p.rot};buildings.set(b.id,b);p[m.item]--;p.progress.build++;if(p.progress.build>=10)unlock(ws,p,'builder');if(m.item==='workbench')unlock(ws,p,'bench');if(m.item==='furnace')unlock(ws,p,'furnace');if(m.item==='campfire')unlock(ws,p,'camp');persist();broadcast(snapshot());
     }
+    if(m.type==='storyInteract'){
+      if(story.phase==='complete'){send(ws,{type:'notice',message:'Хранитель пробуждён. Остров свободен.'});return;}
+      if(story.phase==='locked'){
+        const seal=SEALS.find(o=>!story.seals.includes(o.id)&&near(p,o));
+        if(!seal){send(ws,{type:'notice',message:'Найди три печати на мини-карте'});return;}
+        story.seals.push(seal.id);if(story.seals.length===3)story.phase='ready';
+        persist();broadcast({type:'notice',message:seal.name+' найдена ('+story.seals.length+'/3)'});broadcast(snapshot());return;
+      }
+      if(story.phase==='ready'){
+        if(!near(p,ARENA,5)){send(ws,{type:'notice',message:'Вернись к хранителю в руинах'});return;}
+        story.phase='trial';story.round=1;story.step=0;story.sequence=[0,1,2];story.deadline=Date.now()+45000;broadcast(snapshot());return;
+      }
+      if(story.phase==='trial'){
+        const n=NODES.findIndex(o=>near(p,o,2.8));
+        if(n<0){send(ws,{type:'notice',message:'Подойди к одному из кристаллов'});return;}
+        if(n!==story.sequence[story.step]){story.step=0;broadcast({type:'notice',message:'Порядок сброшен. Следуй подсказке хранителя.'});return;}
+        story.step++;
+        if(story.step===3){
+          if(story.round===3){story.phase='complete';story.deadline=0;for(const [other,q] of players)if(identities.has(other)&&near(q,ARENA,25))unlock(other,q,'guardian');persist();broadcast({type:'storyComplete'});broadcast(snapshot());}
+          else{story.round++;story.step=0;story.sequence=story.round===2?[2,0,1]:[1,2,0];story.deadline=Date.now()+35000;broadcast(snapshot());}
+        }
+        return;
+      }
+    }
     if(m.type==='saveAtBed'){
       const bed=[...buildings.values()].filter(b=>b.type==='bed'&&Math.hypot(p.x-b.x,p.z-b.z)<=3.5).sort((a,b)=>Math.hypot(p.x-a.x,p.z-a.z)-Math.hypot(p.x-b.x,p.z-b.z))[0];
       if(!bed){send(ws,{type:'notice',message:'Подойди к кровати'});return;}
@@ -129,6 +162,7 @@ wss.on("connection",ws=>{
 let lastTick=Date.now();const protectedUntil=new Map();
 setInterval(()=>{
  const now=Date.now(),dt=Math.min(.2,(now-lastTick)/1000);lastTick=now;
+ if(story.phase==='trial'&&now>story.deadline){story.phase='ready';story.round=0;story.step=0;story.deadline=0;broadcast({type:'notice',message:'Испытание завершилось. Попробуй ещё раз.'});}
  const active=[...players.entries()].filter(([ws])=>identities.has(ws));
  for(const [ws,p] of active){p.hunger=Math.max(0,p.hunger-dt*.08125);p.thirst=Math.max(0,p.thirst-dt*.13125);if(p.health<=0){p.health=100;p.hunger=100;p.thirst=100;const bed=buildings.get(p.bedId);p.x=bed?.type==='bed'?bed.x:0;p.z=bed?.type==='bed'?bed.z:8;protectedUntil.set(p.id,now+5000);send(ws,{type:'respawn',x:p.x,z:p.z});}else if(safe(p.x,p.z))p.health=Math.min(100,p.health+dt*3);}
  for(const m of mobs){
@@ -141,6 +175,6 @@ setInterval(()=>{
   if(d>(chase?1.5:.15)){const step=Math.min(speed*dt,d),nx=m.x+dx/d*step,nz=m.z+dz/d*step;if(!safe(nx,nz)&&Math.hypot(nx,nz)<151){m.x=nx;m.z=nz;}m.rot=Math.atan2(dx,dz);}
   if(chase&&dist<1.9&&now>=m.nextHit){m.nextHit=now+1600;target.health=Math.max(0,target.health-(m.type==='wolf'?9:12));}
  }
- broadcast({type:'state',players:[...players.values()],mobs:mobState()});
+ broadcast({type:'state',players:[...players.values()],mobs:mobState(),story:storyState()});
 },100);
 server.listen(port,"0.0.0.0",()=>console.log("LOST ISLAND CO-OP listening on "+port));
