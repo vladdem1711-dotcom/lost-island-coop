@@ -41,18 +41,23 @@ try{for(const b of JSON.parse(fs.readFileSync(buildingFile,'utf8')))if(PLACEABLE
 const combinedFile=path.join(path.dirname(saveFile),'world-save.json');
 try{const data=JSON.parse(fs.readFileSync(combinedFile,'utf8'));if(data.players&&Array.isArray(data.buildings)){saves=data.players;buildings.clear();for(const b of data.buildings)if(PLACEABLE.has(b.type))buildings.set(b.id,b);}}catch(e){if(e.code!=='ENOENT')console.error('World save read:',e.message);}
 // Shared story: three island seals, then the ancient guardian's trials.
-const SEALS=[{id:'forest',name:'Печать леса',x:-89,z:69},{id:'coast',name:'Печать моря',x:95,z:20},{id:'peak',name:'Печать горы',x:-62,z:-75}];
+const MISSIONS=[{"chapter":"1. Сигнал бедствия","id":"wreck","name":"Обломки судна","x":18,"z":132,"description":"Осмотри выброшенные на берег обломки. Найди запись о трёх печатях.","cost":{}},{"chapter":"1. Сигнал бедствия","id":"camp","name":"Лагерь экспедиции","x":10,"z":-9,"description":"Собери припасы для долгого путешествия.","cost":{"wood":8,"stone":6,"fiber":6}},{"chapter":"1. Сигнал бедствия","id":"watch","name":"Старый наблюдательный пост","x":69,"z":-30,"description":"Восстанови настил поста и найди карту острова.","cost":{"plank":8,"rope":2}},{"chapter":"2. Следы экспедиции","id":"trail","name":"Лесная тропа","x":-30,"z":52,"description":"Найди записку пропавшей экспедиции.","cost":{}},{"chapter":"2. Следы экспедиции","id":"shelter","name":"Заброшенное убежище","x":-89,"z":69,"description":"Восстанови убежище и прочитай журнал.","cost":{"plank":9,"rope":3,"bandage":2}},{"chapter":"2. Следы экспедиции","id":"forest","name":"Лесной алтарь","x":-112,"z":27,"description":"Восстанови печать леса. Она реагирует на природные материалы.","cost":{"wood":12,"fiber":12,"stone":8},"seal":"forest"},{"chapter":"3. Каменные механизмы","id":"quarry","name":"Старый карьер","x":-120,"z":-24,"description":"Подготовь каменный механизм для запуска.","cost":{"stone":12,"clay":8}},{"chapter":"3. Каменные механизмы","id":"kiln","name":"Мастерская древних","x":-79,"z":-36,"description":"Изготовь кирпичи в печке и восстанови основание.","cost":{"brick":8,"plank":6}},{"chapter":"3. Каменные механизмы","id":"relay","name":"Каменная станция","x":-25,"z":-118,"description":"Запусти первый механизм острова.","cost":{"brick":6,"coal":5}},{"chapter":"4. Железная эпоха","id":"mine","name":"Рудная жила","x":22,"z":-115,"description":"Добудь руду киркой и доставь её к старой станции.","cost":{"ore":10,"coal":6}},{"chapter":"4. Железная эпоха","id":"forge","name":"Забытый плавильный пост","x":72,"z":-89,"description":"Выплавь железо и восстанови соединения.","cost":{"ingot":5,"brick":4}},{"chapter":"4. Железная эпоха","id":"bridge","name":"Разрушенный переход","x":117,"z":-25,"description":"Почини металлические детали перехода.","cost":{"ironPlate":3,"plank":9,"rope":3}},{"chapter":"5. Голос моря","id":"signal","name":"Береговая сигнальная башня","x":139,"z":18,"description":"Восстанови сигнальный механизм.","cost":{"ingot":3,"coal":5}},{"chapter":"5. Голос моря","id":"coast","name":"Морской алтарь","x":95,"z":20,"description":"Активируй печать моря.","cost":{"brick":6,"ironPlate":2},"seal":"coast"},{"chapter":"5. Голос моря","id":"cove","name":"Затерянная бухта","x":70,"z":112,"description":"Найди последнюю запись экспедиции.","cost":{}},{"chapter":"6. Путь в горы","id":"supply","name":"Высокогорный склад","x":-18,"z":112,"description":"Подготовь припасы для восстановления горной станции.","cost":{"plank":9,"bandage":3,"rope":3}},{"chapter":"6. Путь в горы","id":"highpost","name":"Верхняя станция","x":-106,"z":-67,"description":"Восстанови опоры древнего механизма.","cost":{"ironPlate":3,"brick":8}},{"chapter":"6. Путь в горы","id":"peak","name":"Горный алтарь","x":-62,"z":-75,"description":"Восстанови третью печать.","cost":{"ingot":4,"coal":5,"stone":12},"seal":"peak"},{"chapter":"7. Пробуждение","id":"archive","name":"Архив острова","x":-48,"z":-105,"description":"Прочитай объяснение: хранитель защищал остров от пробуждения древней силы.","cost":{}},{"chapter":"7. Пробуждение","id":"north","name":"Северный обелиск","x":12,"z":-135,"description":"Настрой первый обелиск.","cost":{"ironPlate":2,"brick":4}},{"chapter":"7. Пробуждение","id":"east","name":"Восточный обелиск","x":110,"z":56,"description":"Настрой второй обелиск.","cost":{"ingot":3,"rope":2}},{"chapter":"7. Пробуждение","id":"west","name":"Западный обелиск","x":-124,"z":49,"description":"Настрой последний обелиск.","cost":{"brick":6,"ironPlate":2}},{"chapter":"8. Последний путь","id":"gate","name":"Врата руин","x":-65,"z":-90,"description":"Восстанови вход в святилище хранителя.","cost":{"ingot":3,"brick":6,"plank":6}},{"chapter":"8. Последний путь","id":"altar","name":"Сердце руин","x":-65,"z":-78,"description":"Прочитай последнюю запись и пробуди древнего хранителя.","cost":{}}];
+const SEALS=MISSIONS.filter(m=>m.seal).map(m=>({id:m.seal,name:m.name,x:m.x,z:m.z}));
 const ARENA={x:-65,z:-78};
 const NODES=[{x:-71,z:-78},{x:-62,z:-83},{x:-62,z:-73}];
-const story={seals:[],phase:'locked',round:0,step:0,sequence:[0,1,2],deadline:0};
-try{const old=JSON.parse(fs.readFileSync(combinedFile,'utf8')).story;if(old){story.seals=SEALS.filter(s=>old.seals?.includes(s.id)).map(s=>s.id);story.phase=old.phase==='complete'?'complete':story.seals.length===3?'ready':'locked';}}catch{}
+const story={version:2,seals:[],phase:'locked',mission:0,delivered:{},round:0,step:0,sequence:[0,1,2],deadline:0};
+try{const old=JSON.parse(fs.readFileSync(combinedFile,'utf8')).story;if(old?.version===2){
+ story.mission=Math.max(0,Math.min(MISSIONS.length,Number.isInteger(old.mission)?old.mission:0));story.delivered=old.delivered&&typeof old.delivered==='object'?old.delivered:{};
+ story.seals=SEALS.filter(s=>old.seals?.includes(s.id)).map(s=>s.id);story.phase=old.phase==='complete'?'complete':story.mission===MISSIONS.length?'ready':'locked';
+}}catch{}
 ACH.guardian=['Хранитель острова','Завершить испытание древнего хранителя'];
-const storyState=()=>({...story,seals:[...story.seals],sites:SEALS,arena:ARENA,nodes:NODES});
+ACH.expedition=['Следопыт экспедиции','Завершить восемь глав истории острова'];
+const storyState=()=>({...story,seals:[...story.seals],sites:SEALS,arena:ARENA,nodes:NODES,objective:MISSIONS[story.mission]||null,total:MISSIONS.length});
 const near=(p,o,r=3.8)=>Math.hypot(p.x-o.x,p.z-o.z)<=r;
 const identities=new Map();
 function persist(){
   for(const [ws,key] of identities){const p=players.get(ws);if(p)saves[key]={x:p.x,z:p.z,rot:p.rot,wood:p.wood,stone:p.stone,berries:p.berries,health:p.health,hunger:p.hunger,thirst:p.thirst,bedId:p.bedId||null,lastManualSave:p.lastManualSave||null,achievements:p.achievements,progress:p.progress,...Object.fromEntries(ITEMS.map(k=>[k,p[k]||0]))};}
-  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()],story:{seals:story.seals,phase:story.phase}}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
+  try{fs.mkdirSync(path.dirname(saveFile),{recursive:true});fs.writeFileSync(combinedFile+".tmp",JSON.stringify({players:saves,buildings:[...buildings.values()],story:{version:2,seals:story.seals,phase:story.phase,mission:story.mission,delivered:story.delivered}}));fs.renameSync(combinedFile+".tmp",combinedFile);return true;}catch(e){console.error("Save write:",e.message);return false;}
 }
 setInterval(persist,10000).unref();
 process.on("SIGTERM",()=>{persist();process.exit(0);});
@@ -123,10 +128,14 @@ wss.on("connection",ws=>{
     if(m.type==='storyInteract'){
       if(story.phase==='complete'){send(ws,{type:'notice',message:'Хранитель пробуждён. Остров свободен.'});return;}
       if(story.phase==='locked'){
-        const seal=SEALS.find(o=>!story.seals.includes(o.id)&&near(p,o));
-        if(!seal){send(ws,{type:'notice',message:'Найди три печати на мини-карте'});return;}
-        story.seals.push(seal.id);if(story.seals.length===3)story.phase='ready';
-        persist();broadcast({type:'notice',message:seal.name+' найдена ('+story.seals.length+'/3)'});broadcast(snapshot());return;
+        const goal=MISSIONS[story.mission];
+        if(!goal||!near(p,goal,4.5)){send(ws,{type:'notice',message:'Следуй к отмеченной цели задания'});return;}
+        let donated=0;for(const [k,n] of Object.entries(goal.cost)){const remaining=Math.max(0,n-(story.delivered[k]||0)),amount=Math.min(remaining,p[k]||0);p[k]-=amount;story.delivered[k]=(story.delivered[k]||0)+amount;donated+=amount;}
+        const done=Object.entries(goal.cost).every(([k,n])=>(story.delivered[k]||0)>=n);
+        if(!done){if(donated){persist();broadcast(snapshot());}send(ws,{type:'notice',message:donated?'Материалы внесены. Нужны ещё припасы.':'Для задания нужны материалы — смотри журнал.'});return;}
+        if(goal.seal&&!story.seals.includes(goal.seal))story.seals.push(goal.seal);
+        story.mission++;story.delivered={};if(story.mission===MISSIONS.length){story.phase='ready';for(const [other,q] of players)if(identities.has(other))unlock(other,q,'expedition');}
+        persist();broadcast({type:'notice',message:'Задание выполнено: '+goal.name});broadcast(snapshot());return;
       }
       if(story.phase==='ready'){
         if(!near(p,ARENA,5)){send(ws,{type:'notice',message:'Вернись к хранителю в руинах'});return;}
