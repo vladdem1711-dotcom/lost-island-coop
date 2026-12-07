@@ -25,7 +25,7 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  const state=await wait(a,m=>m.type==='state'&&m.resources?.length===540);
  assert.ok(state.resources.some(r=>Math.hypot(r.x,r.z)>100));
  assert.equal(state.mobs.length,36);assert.equal(state.mobs.filter(m=>m.type==='wolf').length,24);assert.equal(state.mobs.filter(m=>m.type==='boar').length,12);
- assert.equal(Object.keys(state.recipes).length,16);assert.equal(Object.keys(state.achievementDefs).length,16);await wait(a,m=>m.type==='achievement'&&m.id==='arrival');await wait(a,m=>m.type==='achievement'&&m.id==='team');
+ assert.equal(Object.keys(state.recipes).length,16);assert.equal(Object.keys(state.achievementDefs).length,17);await wait(a,m=>m.type==='achievement'&&m.id==='arrival');await wait(a,m=>m.type==='achievement'&&m.id==='team');
  send(a,{type:'saveAtBed'});await wait(a,m=>m.type==='notice'&&m.message==='Подойди к кровати');
  send(a,{type:'craft',item:'ingot'});await wait(a,m=>m.type==='notice'&&m.message==='Подойди к нужной станции');
  const item=state.resources.find(r=>r.type==='wood'&&Math.hypot(r.x,r.z)>100);send(a,{type:'move',x:item.x,z:item.z,rot:1});
@@ -46,5 +46,11 @@ test('HTTP, four clients, capacity, movement, gathering and restart persistence'
  send(again,{type:'place',item:'bed'});const placed=await wait(again,m=>m.type==='state'&&m.buildings?.some(b=>b.type==='bed'));const bed=placed.buildings.find(b=>b.type==='bed');
  send(again,{type:'saveAtBed'});await wait(again,m=>m.type==='saved'&&m.bedId===bed.id);
  await stop();const final=JSON.parse(fs.readFileSync(savePath,'utf8'));assert.equal(final.players[a.key].bedId,bed.id);assert.ok(final.players[a.key].achievements.includes('bed'));assert.ok(Number.isFinite(final.players[a.key].hunger));assert.ok(Number.isFinite(final.players[a.key].thirst));await start();const last=await connect(a.key);await wait(last,m=>m.type==='state'&&m.buildings?.some(b=>b.id===bed.id)&&m.players.some(p=>p.bedId===bed.id&&p.achievements.includes('bed')));
+ const initial=await wait(last,m=>m.type==='state'&&m.story?.phase==='locked');
+ async function visit(o){await sleep(60);send(last,{type:'move',x:o.x,z:o.z,rot:0});await wait(last,m=>m.type==='state'&&m.players.some(p=>p.id===last.messages.find(x=>x.type==='welcome').id&&p.x===o.x&&p.z===o.z));}
+ for(const site of initial.story.sites){await visit(site);send(last,{type:'storyInteract'});await wait(last,m=>m.type==='state'&&m.story?.seals.includes(site.id));}
+ await visit(initial.story.arena);send(last,{type:'storyInteract'});
+ for(let round=1;round<=3;round++){const trial=await wait(last,m=>m.type==='state'&&m.story?.phase==='trial'&&m.story.round===round&&m.story.step===0);for(let step=0;step<3;step++){await visit(trial.story.nodes[trial.story.sequence[step]]);send(last,{type:'storyInteract'});if(step<2)await wait(last,m=>m.type==='state'&&m.story?.round===round&&m.story.step===step+1);}}
+ await wait(last,m=>m.type==='storyComplete');await wait(last,m=>m.type==='achievement'&&m.id==='guardian');await stop();assert.equal(JSON.parse(fs.readFileSync(savePath,'utf8')).story.phase,'complete');
  }finally{for(const ws of sockets)ws.terminate();await stop();fs.rmSync(dir,{recursive:true,force:true});}
 });
